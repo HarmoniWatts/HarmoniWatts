@@ -7,7 +7,7 @@ from app.config import settings
 from app.core.database import MongoDBManager
 from app.core.http_client import HTTPClientManager
 from app.services.model_loader import ModelLoader
-from app.api.routes import prediction
+from app.api.routes import prediction, cluster
 
 
 @asynccontextmanager
@@ -50,6 +50,7 @@ app.add_middleware(
 )
 
 app.include_router(prediction.router, prefix="/api/v1")
+app.include_router(cluster.router, prefix="/api/v1")
 
 
 @app.get("/health")

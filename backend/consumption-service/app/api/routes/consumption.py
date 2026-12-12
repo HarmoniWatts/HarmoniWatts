@@ -283,7 +283,7 @@ async def get_daily_series(
     service = ConsumptionService(repository)
     
     result = await service.get_daily_series(no_contrat, cod_retail, year, month)
-    
+    logger.info(f"Daily series - {result}")
     return TimeSeriesResponse(
         no_contrat=no_contrat,
         cod_comercializadora=cod_retail,

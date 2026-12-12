@@ -41,16 +41,31 @@ class CentralFTForecaster(mlflow.pyfunc.PythonModel):
         self.cluster_nets = {int(c): build(sd) for c, sd in states["cluster"].items()}
         self.meter_nets = {str(m): build(sd) for m, sd in states["meter"].items()}
         self.cluster_model = joblib.load(context.artifacts["cluster_model"]) if "cluster_model" in context.artifacts else None
+        
+        p = context.artifacts.get("cluster_centroids")
+        self.centroids_meta = json.load(open(p)) if p else None
 
     def _assign(self, series):
         """Clúster de un medidor nuevo según la forma de su perfil semanal (>= 3 semanas de historia)."""
         s = series.iloc[-MIN_HISTORY_H:]
         prof = s.groupby(s.index.dayofweek * 24 + s.index.hour).mean().reindex(range(168))
         if self.cluster_model is None or prof.isna().any():
-            return int(self.meta["fallback_cluster"])
+            return int(self.meta["fallback_cluster"]), None
+
         z = prof.values.astype(float)
         z = (z - z.mean()) / (z.std() if z.std() > 1e-9 else 1.0)
-        return int(self.cluster_model.predict(z[None, :, None])[0])
+
+        c = int(self.cluster_model.predict(z[None, :, None])[0])
+
+        # distancia al centroide del clúster asignado (proxy de DTW)
+        centro = np.asarray(self.meta["cluster_centroids"][str(c)], dtype=float)
+        dist = float(np.linalg.norm(z - centro))
+
+        umbral = self.meta.get("drift_threshold_p95", {}).get(str(c))
+        if umbral is not None and dist > umbral:
+            # aquí se puede loguear / emitir alerta
+            self._last_drift = {"meter": None, "cluster": c, "dist": dist, "umbral": umbral}
+        return c, dist
 
     def predict(self, context, model_input, params=None):
         prep = prepare_inputs(model_input, self.meta["scale_n"])
@@ -60,7 +75,7 @@ class CentralFTForecaster(mlflow.pyfunc.PythonModel):
                 net = self.meter_nets.get(m)                               # 1) red personalizada
                 if net is None:                                           # 2) red de su clúster (conocido o asignado por forma)
                     c = self.meta["labels"].get(m)
-                    c = self._assign(prep["history"][m]) if c is None else int(c)
+                    c, _ = self._assign(prep["history"][m]) if c is None else (int(c), None)
                     net = self.cluster_nets[c]
                 y = net(torch.from_numpy(prep["X"][:, j, :])).numpy() * prep["scale"][j]
                 out.append(pd.DataFrame({"METER_NO": m, "DATE_TIME": prep["fidx"], "forecast_kwh": np.clip(y, 0, None)}))
