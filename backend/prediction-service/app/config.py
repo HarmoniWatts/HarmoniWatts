@@ -34,6 +34,10 @@ class Settings(BaseSettings):
     # Modelo
     HORIZONTE_HORAS: int = 168
     MIN_HISTORY_H: int = 504
+
+    # Caracterización de clústeres (PUT /clusters/characterize)
+    CLUSTER_HISTORY_H: int = 2160        # ventana por defecto: 90 días de historia horaria
+    CLUSTER_CONCURRENCIA: int = 10       # peticiones simultáneas al consumption-service
     
     # Caché
     CACHE_TTL_SEC: int = 3600  # 1 hora

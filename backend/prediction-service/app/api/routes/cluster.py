@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends, HTTPException
 from loguru import logger
+import pandas as pd
 
 from app.services.cluster_service import ClusterService
 from app.models.schemas.cluster_schemas import (
@@ -9,7 +10,12 @@ from app.models.schemas.cluster_schemas import (
     ClusterCentroidsResponse,
     MeterClusterMetricsResponse
 )
-from app.core.exceptions import InsufficientHistoryError, ModelNotLoadedError
+from app.core.exceptions import (
+    ConsumptionServiceError,
+    InsufficientHistoryError,
+    ModelNotLoadedError,
+    ParametroInvalidoError,
+)
 
 
 router = APIRouter(prefix="/clusters", tags=["Cluster Characterization"])
@@ -23,60 +29,64 @@ def _tabla_a_items(tabla) -> list[ClusterMetricsItem]:
     items = []
     for _, r in tabla.iterrows():
         items.append(ClusterMetricsItem(
-            **{k: (None if (v is None or (isinstance(v, float) and v != v)) else v)
+            **{k: (None if pd.isna(v) else v)
                for k, v in r.items() if k in ClusterMetricsItem.model_fields}
         ))
     return items
 
 
+def _leer_artefacto(lector):
+    """Lee un artefacto JSON: 503 si no existe, 500 ante otro error."""
+    try:
+        return lector()
+    except ModelNotLoadedError as e:
+        raise HTTPException(503, str(e))
+    except Exception as e:
+        logger.error(f"Error leyendo artefacto de clústeres: {e}")
+        raise HTTPException(500, "Error interno del servicio")
+
+
 @router.get("/terciles")
 async def get_terciles(service: ClusterService = Depends(get_cluster_service)):
-    return service.leer_terciles()
+    """Cortes q33/q66 del consumo mensual (kWh/mes) usados para nivel_consumo."""
+    return _leer_artefacto(service.leer_terciles)
 
 @router.get("/resumen")
 async def get_resumen(service: ClusterService = Depends(get_cluster_service)):
-    return service.leer_resumen()
+    """Resumen de la última caracterización (clústeres, niveles, perfiles)."""
+    return _leer_artefacto(service.leer_resumen)
 
 @router.get("/descartados")
 async def get_descartados(service: ClusterService = Depends(get_cluster_service)):
-    return service.leer_descartados()
+    """Medidores excluidos de la última caracterización."""
+    return _leer_artefacto(service.leer_descartados)
 
 
 # =====================================================
 # GET /clusters/metrics
-# Caracterización en solo lectura: recalcula y devuelve la tabla, sin persistir.
+# Caracterización en solo lectura: devuelve la tabla persistida, sin recalcular.
 # =====================================================
 @router.get("/metrics", response_model=ClusterCharacterizationResponse)
 async def get_cluster_metrics(
     service: ClusterService = Depends(get_cluster_service),
 ):
     """Devuelve la caracterización por clúster persistida (cluster_metrics.parquet)."""
-    tabla = service.leer_metrics()
-    resumen = service.leer_resumen()
-    return ClusterCharacterizationResponse(
-        n_clusters=int(resumen.get("n_clusters", tabla.shape[0])),
-        n_clusters_con_metricas=int(tabla.shape[0]),
-        escrita=False,
-        ruta_parquet="cluster_metrics.parquet",
-        ruta_centroides="cluster_centroids.json",
-        clusters=_tabla_a_items(tabla),
-    )
-    # try:
-    #     tabla = service.leer_metrics()
-    #     resumen = service.leer_resumen()
-    #     return ClusterCharacterizationResponse(
-    #         n_clusters=int(resumen.get("n_clusters", tabla.shape[0])),
-    #         n_clusters_con_metricas=int(tabla.shape[0]),
-    #         escrita=False,
-    #         ruta_parquet="cluster_metrics.parquet",
-    #         ruta_centroides="cluster_centroids.json",
-    #         clusters=_tabla_a_items(tabla),
-    #     )
-    # except ModelNotLoadedError as e:
-    #     raise HTTPException(503, str(e))
-    # except Exception as e:
-    #     logger.error(f"Error inesperado en /clusters/metrics: {e}")
-    #     raise HTTPException(500, "Error interno del servicio")
+    try:
+        tabla = service.leer_metrics()
+        resumen = service.leer_resumen()
+        return ClusterCharacterizationResponse(
+            n_clusters=int(resumen.get("n_clusters", tabla.shape[0])),
+            n_clusters_con_metricas=int(tabla.shape[0]),
+            escrita=False,
+            ruta_parquet="cluster_metrics.parquet",
+            ruta_centroides="cluster_centroids.json",
+            clusters=_tabla_a_items(tabla),
+        )
+    except ModelNotLoadedError as e:
+        raise HTTPException(503, str(e))
+    except Exception as e:
+        logger.error(f"Error inesperado en /clusters/metrics: {e}")
+        raise HTTPException(500, "Error interno del servicio")
 
 
 # =====================================================
@@ -118,8 +128,11 @@ async def characterize_clusters(
     body: ClusterCharacterizationRequest,
     service: ClusterService = Depends(get_cluster_service),
 ):
-    """Recalcula métricas por clúster y sobrescribe `cluster_metrics.parquet` y
-    `cluster_centroids.json` en `app/model/artifacts`."""
+    """Recalcula las métricas por clúster con el histórico actual del consumption-service.
+
+    Con `persistir=true` sobrescribe `cluster_metrics.parquet`, `cluster_centroids.json`,
+    `resumen.json`, `terciles.json` y `descartados.json` en `app/model/artifacts`.
+    No reentrena el agrupamiento: usa la asignación medidor -> clúster de `meta.json`."""
     try:
         res = await service.caracterizar(
             persistir=body.persistir,
@@ -139,12 +152,14 @@ async def characterize_clusters(
             ruta_centroides=res["centroides"],
             clusters=_tabla_a_items(tabla),
         )
-    except InsufficientHistoryError as e:
-        raise HTTPException(404, str(e))
+    except (ParametroInvalidoError, ValueError) as e:
+        raise HTTPException(422, str(e))
+    except ConsumptionServiceError as e:
+        raise HTTPException(502, str(e))
     except ModelNotLoadedError as e:
         raise HTTPException(503, str(e))
     except Exception as e:
-        logger.error(f"Error inesperado en PUT /clusters/characterize: {e}")
+        logger.exception(f"Error inesperado en PUT /clusters/characterize: {e}")
         raise HTTPException(500, "Error interno del servicio")
 
 

@@ -19,6 +19,11 @@ class InsufficientHistoryError(PredictionError):
         )
 
 
+class ParametroInvalidoError(PredictionError):
+    """Parámetro de entrada válido en forma pero no aplicable (se responde 422)."""
+    pass
+
+
 class ConsumptionServiceError(PredictionError):
     """Error al consultar el consumption-service."""
     pass

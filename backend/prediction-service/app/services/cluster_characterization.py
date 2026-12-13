@@ -58,16 +58,32 @@ ARTIFACTS = Path(__file__).resolve().parents[1] / "model" / "artifacts"
 #     return tabla
 
 
-def run_characterization(historico, consumo_mensual=None, out_dir=ARTIFACTS,
-                         pct_drift: float = 95.0, min_miembros: int = 1):
-    meta   = json.load(open(out_dir / "meta.json"))
-    states = torch.load(out_dir / "states.pt", map_location="cpu")
+def run_characterization(historico: dict[str, pd.Series],
+                         consumo_mensual: dict[str, float] | None = None,
+                         artifacts_dir: Path = ARTIFACTS,
+                         persistir: bool = True,
+                         pct_drift: float = 95.0,
+                         min_miembros: int = 1,
+                         cortes_terciles: tuple[float, float] | None = None) -> dict:
+    """Calcula la caracterización por clúster a partir del histórico horario.
+
+    Lee `meta.json` (labels medidor -> clúster) y `states.pt` de `artifacts_dir`.
+    Si `persistir`, sobrescribe `cluster_metrics.parquet` y `cluster_centroids.json`.
+
+    Returns:
+        {"tabla": DataFrame (una fila por clúster), "centroides": dict JSON-serializable}
+    """
+    with open(artifacts_dir / "meta.json", encoding="utf-8") as f:
+        meta = json.load(f)
+    states = torch.load(artifacts_dir / "states.pt", map_location="cpu")
 
     centroides = _reconstruir_centroides(meta, states, historico, min_miembros=min_miembros)
 
+    # Solo miembros con histórico: metricas_cluster indexa historico[m]
     miembros_por_cluster = defaultdict(list)
     for medidor, c in meta["labels"].items():
-        miembros_por_cluster[int(c)].append(str(medidor))
+        if str(medidor) in historico:
+            miembros_por_cluster[int(c)].append(str(medidor))
 
     filas = []
     for c, info in centroides.items():
@@ -79,20 +95,27 @@ def run_characterization(historico, consumo_mensual=None, out_dir=ARTIFACTS,
     tabla = pd.DataFrame(filas)
 
     if not tabla.empty:
-        tabla = asignar_terciles(tabla)
-        if not tabla.empty:
-            tabla[["perfil_id", "perfil_nombre", "recomendacion"]] = tabla.apply(
-                lambda r: pd.Series(clasificar_perfil_negocio(r)), axis=1
-            )
-            tabla.drop(columns=[c for c in tabla.columns if c.startswith("_")],
-                       errors="ignore", inplace=True)
-            tabla.to_parquet(out_dir / "cluster_metrics.parquet", index=False)
+        tabla = asignar_terciles(tabla, cortes=cortes_terciles)
+    if not tabla.empty:
+        # Única fuente de verdad del perfil de negocio: se guarda en el parquet
+        # y en cluster_centroids.json, y los endpoints lo leen de ahí.
+        tabla[["perfil_id", "perfil_nombre", "recomendacion"]] = tabla.apply(
+            lambda r: pd.Series(clasificar_perfil_negocio(r)), axis=1
+        )
+        tabla["perfil_id"] = tabla["perfil_id"].astype(int)
+        tabla.drop(columns=[c for c in tabla.columns if c.startswith("_")],
+                   errors="ignore", inplace=True)
 
-    json.dump(_centroides_y_umbrales(
-                  centroides, tabla, meta, historico, pct=pct_drift
-              ),
-              open(out_dir / "cluster_centroids.json", "w"), indent=2)
-    return tabla
+    centroides_json = _centroides_y_umbrales(centroides, tabla, meta, historico, pct=pct_drift)
+
+    if persistir:
+        if tabla.empty:
+            raise ValueError("La caracterización no produjo métricas; no se sobrescriben los artefactos")
+        tabla.to_parquet(artifacts_dir / "cluster_metrics.parquet", index=False)
+        with open(artifacts_dir / "cluster_centroids.json", "w", encoding="utf-8") as f:
+            json.dump(centroides_json, f, indent=2, ensure_ascii=False)
+
+    return {"tabla": tabla, "centroides": centroides_json}
 
 
 
@@ -197,6 +220,7 @@ def _centroides_y_umbrales(centroides: dict[int, dict],
             perfiles_negocio[str(int(r["cluster_id"]))] = {
                 "perfil_id":      int(r["perfil_id"]),
                 "perfil_nombre":  str(r["perfil_nombre"]),
+                "recomendacion":  str(r["recomendacion"]),
                 "nivel_consumo":  str(r.get("nivel_consumo", "")),
             }
 

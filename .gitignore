@@ -115,3 +115,6 @@ k8s/.generated/
 .classpath
 .project
 .settings/
+
+#Agentes
+.claude/

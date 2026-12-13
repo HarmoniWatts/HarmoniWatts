@@ -5,6 +5,16 @@ HORAS_DIA   = list(range(8, 19))    # 08–18 h inclusive (11 h)
 HORAS_NOCHE = [22, 23, 0, 1, 2, 3, 4, 5, 6]  # 22–06 h
 DIAS_HABIL  = [0, 1, 2, 3, 4]       # lunes a viernes
 DIAS_FINDE  = [5, 6]                # sábado y domingo
+HORAS_MES   = 24 * 30.4             # kWh/h medio -> kWh/mes (misma definición que terciles.json)
+NIVELES     = ("bajo", "medio", "alto")
+
+
+def consumo_mensual_kwh(serie: pd.Series) -> float | None:
+    """Consumo mensual estimado (kWh/mes) = kWh/h medio de la historia * 24 * 30.4."""
+    vals = pd.to_numeric(serie, errors="coerce").dropna()
+    if vals.empty:
+        return None
+    return float(vals.mean() * HORAS_MES)
 
 
 def perfil_a_matriz(perfil_168):
@@ -135,20 +145,26 @@ def metricas_cluster(cluster_id, centroide_info, miembros, historico,
 
     return res
 
-def asignar_terciles(tabla_clusters):
-    """tabla_clusters: DataFrame con una fila por clúster (salida de metricas_cluster)."""
+def asignar_terciles(tabla_clusters, cortes: tuple[float, float] | None = None):
+    """tabla_clusters: DataFrame con una fila por clúster (salida de metricas_cluster).
+
+    cortes: (q33, q66) calculados sobre los medidores (kWh/mes). Si se omiten, se
+    calculan sobre las filas de la tabla (solo útil como respaldo: con k=4 clústeres
+    los terciles a nivel clúster son poco representativos).
+    """
     if tabla_clusters.empty:
         return tabla_clusters.copy()
 
     df = tabla_clusters.copy()
     # Si no hay consumo_mensual, usar media_kwh del centroide como proxy
-    if df["consumo_mensual"].notna().any():
+    if "consumo_mensual" in df and df["consumo_mensual"].notna().any():
         df = df.dropna(subset=["consumo_mensual"])
         serie = df["consumo_mensual"]
     else:
         serie = df["media_kwh"]
+        cortes = None   # los cortes en kWh/mes no aplican a kWh/h
 
-    q1, q2 = serie.quantile([1/3, 2/3])
+    q1, q2 = cortes if cortes is not None else serie.quantile([1/3, 2/3])
     df["nivel_consumo"] = np.select(
         [serie <= q1, serie <= q2],
         ["bajo", "medio"],
