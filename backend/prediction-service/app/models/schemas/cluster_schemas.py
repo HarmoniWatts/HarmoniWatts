@@ -2,6 +2,16 @@ from typing import Optional
 from pydantic import BaseModel, Field
 
 
+class MeterClusterMetricsResponse(BaseModel):
+    meter_no: str
+    cluster_id: int
+    metricas_medidor: dict
+    metricas_cluster: dict
+    perfil_negocio: Optional[dict] = None
+    distancia_centroide: Optional[float] = None
+    drift: Optional[bool] = None
+
+
 class ClusterMetricsItem(BaseModel):
     cluster_id: int
     n_miembros: int
@@ -29,9 +39,6 @@ class ClusterMetricsItem(BaseModel):
 
 
 class ClusterCharacterizationResponse(BaseModel):
-    no_contrat: str
-    cod_comercializadora: str
-    id_cliente: Optional[int]
     n_clusters: int
     n_clusters_con_metricas: int
     escrita: bool

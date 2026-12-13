@@ -137,9 +137,17 @@ def metricas_cluster(cluster_id, centroide_info, miembros, historico,
 
 def asignar_terciles(tabla_clusters):
     """tabla_clusters: DataFrame con una fila por clúster (salida de metricas_cluster)."""
-    df = tabla_clusters.dropna(subset=["consumo_mensual"]).copy()
+    if tabla_clusters.empty:
+        return tabla_clusters.copy()
+
+    df = tabla_clusters.copy()
     # Si no hay consumo_mensual, usar media_kwh del centroide como proxy
-    serie = df["consumo_mensual"] if df["consumo_mensual"].notna().any() else df["media_kwh"]
+    if df["consumo_mensual"].notna().any():
+        df = df.dropna(subset=["consumo_mensual"])
+        serie = df["consumo_mensual"]
+    else:
+        serie = df["media_kwh"]
+
     q1, q2 = serie.quantile([1/3, 2/3])
     df["nivel_consumo"] = np.select(
         [serie <= q1, serie <= q2],

@@ -75,22 +75,22 @@ def run_characterization(historico, consumo_mensual=None, out_dir=ARTIFACTS,
                              historico, consumo_mensual, min_miembros=min_miembros)
         if m is not None:
             filas.append(m)
-    
-    json.dump(_centroides_y_umbrales(centroides, tabla, meta, historico, pct=pct_drift),
-              open(out_dir / "cluster_centroids.json", "w"), indent=2)
-    
+
     tabla = pd.DataFrame(filas)
 
     if not tabla.empty:
         tabla = asignar_terciles(tabla)
-        tabla[["perfil_id", "perfil_nombre", "recomendacion"]] = tabla.apply(
-            lambda r: pd.Series(clasificar_perfil_negocio(r)), axis=1
-        )
-        tabla.drop(columns=[c for c in tabla.columns if c.startswith("_")],
-                   errors="ignore", inplace=True)
-        tabla.to_parquet(out_dir / "cluster_metrics.parquet", index=False)
+        if not tabla.empty:
+            tabla[["perfil_id", "perfil_nombre", "recomendacion"]] = tabla.apply(
+                lambda r: pd.Series(clasificar_perfil_negocio(r)), axis=1
+            )
+            tabla.drop(columns=[c for c in tabla.columns if c.startswith("_")],
+                       errors="ignore", inplace=True)
+            tabla.to_parquet(out_dir / "cluster_metrics.parquet", index=False)
 
-    json.dump(_centroides_y_umbrales(centroides, tabla, meta, historico),
+    json.dump(_centroides_y_umbrales(
+                  centroides, tabla, meta, historico, pct=pct_drift
+              ),
               open(out_dir / "cluster_centroids.json", "w"), indent=2)
     return tabla
 

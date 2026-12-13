@@ -1,6 +1,5 @@
-from fastapi import APIRouter, Depends, HTTPException, Query
+from fastapi import APIRouter, Depends, HTTPException
 from loguru import logger
-from typing import Optional
 
 from app.services.cluster_service import ClusterService
 from app.models.schemas.cluster_schemas import (
@@ -8,6 +7,7 @@ from app.models.schemas.cluster_schemas import (
     ClusterCharacterizationResponse,
     ClusterMetricsItem,
     ClusterCentroidsResponse,
+    MeterClusterMetricsResponse
 )
 from app.core.exceptions import InsufficientHistoryError, ModelNotLoadedError
 
@@ -29,45 +29,83 @@ def _tabla_a_items(tabla) -> list[ClusterMetricsItem]:
     return items
 
 
+@router.get("/terciles")
+async def get_terciles(service: ClusterService = Depends(get_cluster_service)):
+    return service.leer_terciles()
+
+@router.get("/resumen")
+async def get_resumen(service: ClusterService = Depends(get_cluster_service)):
+    return service.leer_resumen()
+
+@router.get("/descartados")
+async def get_descartados(service: ClusterService = Depends(get_cluster_service)):
+    return service.leer_descartados()
+
+
 # =====================================================
 # GET /clusters/metrics
 # Caracterización en solo lectura: recalcula y devuelve la tabla, sin persistir.
 # =====================================================
 @router.get("/metrics", response_model=ClusterCharacterizationResponse)
 async def get_cluster_metrics(
-    sector: Optional[str] = Query(None, description="Filtro de sector"),
-    cod_retail: Optional[str] = Query(None),
-    fecha_desde: Optional[str] = Query(None, description="ISO date"),
-    fecha_hasta: Optional[str] = Query(None, description="ISO date"),
-    min_miembros: int = Query(1, ge=1),
     service: ClusterService = Depends(get_cluster_service),
 ):
-    """Calcula las métricas de caracterización por clúster y las devuelve (sin escribir en disco)."""
+    """Devuelve la caracterización por clúster persistida (cluster_metrics.parquet)."""
+    tabla = service.leer_metrics()
+    resumen = service.leer_resumen()
+    return ClusterCharacterizationResponse(
+        n_clusters=int(resumen.get("n_clusters", tabla.shape[0])),
+        n_clusters_con_metricas=int(tabla.shape[0]),
+        escrita=False,
+        ruta_parquet="cluster_metrics.parquet",
+        ruta_centroides="cluster_centroids.json",
+        clusters=_tabla_a_items(tabla),
+    )
+    # try:
+    #     tabla = service.leer_metrics()
+    #     resumen = service.leer_resumen()
+    #     return ClusterCharacterizationResponse(
+    #         n_clusters=int(resumen.get("n_clusters", tabla.shape[0])),
+    #         n_clusters_con_metricas=int(tabla.shape[0]),
+    #         escrita=False,
+    #         ruta_parquet="cluster_metrics.parquet",
+    #         ruta_centroides="cluster_centroids.json",
+    #         clusters=_tabla_a_items(tabla),
+    #     )
+    # except ModelNotLoadedError as e:
+    #     raise HTTPException(503, str(e))
+    # except Exception as e:
+    #     logger.error(f"Error inesperado en /clusters/metrics: {e}")
+    #     raise HTTPException(500, "Error interno del servicio")
+
+
+# =====================================================
+# GET /clusters/metrics/{no_contrato}/{cod_retail}
+# Devuelve las métricas del medidor asociado al contrato y comercializador.
+# =====================================================
+@router.get("/metrics/{no_contrato}/{cod_retail}", response_model=MeterClusterMetricsResponse)
+async def get_meter_metrics(
+    no_contrato: str,
+    cod_retail: str,
+    service: ClusterService = Depends(get_cluster_service),
+):
+    """Devuelve las métricas del medidor asociado al contrato y comercializador."""
+   
     try:
-        res = await service.caracterizar(
-            persistir=False,
-            min_miembros=min_miembros,
-            sector=sector,
-            cod_retail=cod_retail,
-            fecha_desde=fecha_desde,
-            fecha_hasta=fecha_hasta,
-        )
-        tabla = res["tabla"]
-        return ClusterCharacterizationResponse(
-            n_clusters=res["n_clusters"],
-            n_clusters_con_metricas=int(tabla.shape[0]),
-            escrita=False,
-            ruta_parquet=None,
-            ruta_centroides=None,
-            clusters=_tabla_a_items(tabla),
-        )
+        return await service.metricas_contrato(no_contrato, cod_retail)
+    except KeyError as e:
+        raise HTTPException(404, str(e))
     except InsufficientHistoryError as e:
         raise HTTPException(404, str(e))
     except ModelNotLoadedError as e:
         raise HTTPException(503, str(e))
     except Exception as e:
-        logger.error(f"Error inesperado en /clusters/metrics: {e}")
+        logger.error(
+            f"Error inesperado en /clusters/metrics/{no_contrato}/{cod_retail}: {e}"
+        )
         raise HTTPException(500, "Error interno del servicio")
+
+
 
 
 # =====================================================

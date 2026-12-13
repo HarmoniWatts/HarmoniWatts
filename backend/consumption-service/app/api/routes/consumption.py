@@ -151,7 +151,7 @@ async def get_hourly_days_series(
     
     series, serie_medidor = await service.get_hourly_days_series(no_contrat, cod_retail, start_date, end_date)
     
-    # logger.info(f"Hourly days series - {series}")
+    logger.info(f"Hourly days series - {serie_medidor}")
     
     return TimeDaysSeriesResponse(
         no_contrat=no_contrat,
@@ -288,17 +288,18 @@ async def get_daily_series(
     repository = ConsumptionRepository(db)
     service = ConsumptionService(repository)
     
-    result = await service.get_daily_series(no_contrat, cod_retail, year, month)
-    logger.info(f"Daily series - {result}")
+    result, serie_medidor = await service.get_daily_series(no_contrat, cod_retail, year, month)
+    # logger.info(f"Daily series - {result}")
     return TimeSeriesResponse(
         no_contrat=no_contrat,
         cod_comercializadora=cod_retail,
+        serie_medidor=serie_medidor,
         granularity="day",
         start_date=f"{year}-{month:02d}-01",
         end_date=f"{year}-{month:02d}-{result['days_in_month']}",
         labels=result["labels"],
         values_kwh=result["values_kwh"],
-        values_cost=result["values_cost"]
+        values_cost=result["values_cost"],
     )
 
 
@@ -325,11 +326,12 @@ async def get_monthly_series(
     meses = ["Ene", "Feb", "Mar", "Abr", "May", "Jun", 
              "Jul", "Ago", "Sep", "Oct", "Nov", "Dic"]
     
-    result = await service.get_monthly_series(no_contrat, cod_retail, year)
+    result, serie_medidor = await service.get_monthly_series(no_contrat, cod_retail, year)
     
     return TimeSeriesResponse(
         no_contrat=no_contrat,
         cod_comercializadora=cod_retail,
+        serie_medidor=serie_medidor,
         granularity="month",
         start_date=f"{year}-01-01",
         end_date=f"{year}-12-31",
@@ -363,11 +365,12 @@ async def get_yearly_series(
     repository = ConsumptionRepository(db)
     service = ConsumptionService(repository)
     
-    result = await service.get_yearly_series(no_contrat, cod_retail, start_year, end_year)
+    result, serie_medidor = await service.get_yearly_series(no_contrat, cod_retail, start_year, end_year)
     
     return TimeSeriesResponse(
         no_contrat=no_contrat,
         cod_comercializadora=cod_retail,
+        serie_medidor=serie_medidor,
         granularity="year",
         start_date=f"{start_year}-01-01",
         end_date=f"{end_year}-12-31",

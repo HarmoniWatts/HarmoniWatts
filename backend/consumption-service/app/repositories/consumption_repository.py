@@ -176,7 +176,7 @@ class ConsumptionRepository:
 
         cursor = self.collection.aggregate(pipeline)
         results = await cursor.to_list(length=None)
-        # logger.info(f"results - {results}")
+        logger.info(f"results - {results}")
         daily_profiles = defaultdict(list)
         
         if not results:
@@ -365,11 +365,12 @@ class ConsumptionRepository:
         
         cursor = self.collection.aggregate(pipeline)
         results = await cursor.to_list(length=None)
-        logger.info(f"results - {results}")
+        # logger.info(f"results - {results}")
+        serie_medidor = results[-1]["serie_medidor"] if results else None
         return {
             item["_id"]: {"kwh": item["total_kwh"], "cost": item["total_cost"]}
             for item in results
-        }
+        }, serie_medidor
     
     async def get_monthly_totals(
         self,
@@ -399,6 +400,7 @@ class ConsumptionRepository:
             {
                 "$group": {
                     "_id": {"$month": {"date": "$timestamp", "timezone": tz}},
+                    "serie_medidor": {"$last": "$serie_medidor"},
                     "total_kwh": {"$sum": "$valor_kwh"},
                     "total_cost": {"$sum": COSTO_LECTURA},
                 }
@@ -411,11 +413,12 @@ class ConsumptionRepository:
         
         cursor = self.collection.aggregate(pipeline)
         results = await cursor.to_list(length=None)
+        serie_medidor = results[-1]["serie_medidor"] if results else None
         
         return {
             item["_id"]: {"kwh": item["total_kwh"], "cost": item["total_cost"]}
             for item in results
-        }
+        }, serie_medidor
     
     async def get_consumption_by_date_range(
         self,

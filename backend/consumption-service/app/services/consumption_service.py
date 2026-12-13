@@ -214,7 +214,7 @@ class ConsumptionService:
         end_date = date(year, month, days_in_month)
         tz = tz or settings.DEFAULT_TIMEZONE
 
-        daily_totals = await self.repository.get_daily_totals(
+        daily_totals, serie_medidor = await self.repository.get_daily_totals(
             no_contrat, cod_retail, start_date, end_date, tz
         )
         
@@ -239,7 +239,7 @@ class ConsumptionService:
             "labels": labels,
             "values_kwh": values_kwh,
             "values_cost": values_cost
-        }
+        }, serie_medidor
     
     async def get_monthly_series(
         self, 
@@ -252,7 +252,7 @@ class ConsumptionService:
         Retorna consumo mensual para un año
         """
         tz = tz or settings.DEFAULT_TIMEZONE
-        monthly_totals = await self.repository.get_monthly_totals(no_contrat, cod_retail, year, tz)
+        monthly_totals, serie_medidor = await self.repository.get_monthly_totals(no_contrat, cod_retail, year, tz)
         
         values_kwh = [0.0] * 12
         values_cost = [0.0] * 12
@@ -264,7 +264,7 @@ class ConsumptionService:
         return {
             "values_kwh": values_kwh,
             "values_cost": values_cost
-        }
+        }, serie_medidor
     
     async def get_yearly_series(
         self, 
@@ -282,7 +282,7 @@ class ConsumptionService:
         values_cost = []
         
         for year in range(start_year, end_year + 1):
-            monthly_data = await self.repository.get_monthly_totals(no_contrat, cod_retail, year, tz)
+            monthly_data, serie_medidor = await self.repository.get_monthly_totals(no_contrat, cod_retail, year, tz)
             total_kwh = sum(data["kwh"] for data in monthly_data.values())
             total_cost = sum(data["cost"] for data in monthly_data.values())
             values_kwh.append(total_kwh)
@@ -291,4 +291,4 @@ class ConsumptionService:
         return {
             "values_kwh": values_kwh,
             "values_cost": values_cost
-        }
+        }, serie_medidor

@@ -1,0 +1,16 @@
+{
+  "n_clusters": 4,
+  "n_con_metricas": 4,
+  "niveles": {
+    "Medio": 2,
+    "Alto": 2
+  },
+  "perfiles": {
+    "2": 2,
+    "3": 2
+  },
+  "n_perfiles_distintos": 2,
+  "n_medidores_validos": 638,
+  "n_descartados": 0,
+  "coincidencia_labels": 1.0
+}

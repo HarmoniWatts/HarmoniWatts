@@ -1,0 +1,6 @@
+{
+  "q33": 86.49418243929034,
+  "q66": 164.82495826113498,
+  "n_base": 638,
+  "definicion": "consumo_mensual = scale_n_json (kWh/h medio de la historia) * 24 * 30.4"
+}
