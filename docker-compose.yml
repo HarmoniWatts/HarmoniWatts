@@ -135,6 +135,7 @@ services:
         condition: service_started
     networks:
       - keycloak-network
+      - harmoniwatts-backend
 
   # ---------------------------------------------------------------------------
   # API electrodomésticos (Spring Boot — CRUD por vivienda; JWT Keycloak)
@@ -321,6 +322,8 @@ services:
       PREDICTION_SERVICE_URL: http://harmoniwatts-prediction-service:8000
       # Tarifa real de la vivienda para las alertas de franja (HAR-21)
       TARIFF_SERVICE_URL: http://harmoniwatts-tariff-service:8006
+      # Horarios de confort de la vivienda (HAR-4)
+      VIVIENDA_SERVICE_URL: http://harmoniwatts-vivienda-api:8082
       DEFAULT_TIMEZONE: America/Bogota
     ports:
       - "${HW_INSIGHTS_SERVICE_PORT:-7001}:7001"

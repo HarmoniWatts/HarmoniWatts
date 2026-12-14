@@ -147,6 +147,8 @@ router.get('/dashboard/prediction', getPrediction);
  *       Franja de alto precio (en punta, o empieza en ≤ 60 / ≤ 180 min) según la tarifa real de la
  *       vivienda, y consumo sobre lo habitual (última hora y acumulado del día vs. promedio de las
  *       4 semanas anteriores; +30 % LOW, +60 % MEDIUM, +100 % HIGH).
+ *       Con idVivienda y token respeta los horarios de confort (HAR-4): en «no interrupción» no
+ *       devuelve alertas y «fuera de casa» omite las de franja; `comfort` indica el bloque vigente.
  *     tags: [Dashboard]
  *     parameters:
  *       - { in: query, name: noContrato, schema: { type: string } }
@@ -154,6 +156,7 @@ router.get('/dashboard/prediction', getPrediction);
  *       - { in: query, name: idZona, schema: { type: integer } }
  *       - { in: query, name: codMercado, schema: { type: string } }
  *       - { in: query, name: estrato, schema: { type: integer } }
+ *       - { in: query, name: idVivienda, schema: { type: integer } }
  *       - in: query
  *         name: at
  *         schema: { type: string, example: '2026-11-22T17:30' }
@@ -166,6 +169,27 @@ router.get('/dashboard/prediction', getPrediction);
  */
 router.get('/dashboard/alerts', getAlerts);
 
+/**
+ * @swagger
+ * /dashboard/recommendations:
+ *   get:
+ *     summary: Recomendaciones según tarifa y horarios de confort (HAR-4)
+ *     tags: [Dashboard]
+ *     parameters:
+ *       - { in: query, name: noContrato, required: true, schema: { type: string } }
+ *       - { in: query, name: codComercializadora, required: true, schema: { type: string } }
+ *       - { in: query, name: idZona, schema: { type: integer } }
+ *       - { in: query, name: codMercado, schema: { type: string } }
+ *       - { in: query, name: estrato, schema: { type: integer } }
+ *       - { in: query, name: idVivienda, schema: { type: integer } }
+ *       - { in: query, name: date, schema: { type: string, format: date } }
+ *       - { in: query, name: limit, schema: { type: integer, default: 3, maximum: 10 } }
+ *     responses:
+ *       200:
+ *         description: Recomendaciones que no caen en bloques de confort
+ *       400:
+ *         description: Falta el contrato
+ */
 router.get('/dashboard/recommendations', getRecommendations);
 
 router.get('/dashboard/appliances/top', getAppliancesTop);
