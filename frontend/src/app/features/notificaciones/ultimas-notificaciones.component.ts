@@ -18,7 +18,7 @@ import { NotificacionesService } from './notificaciones.service';
       @for (n of ultimas(); track n.id) {
         <app-notificacion-item [n]="n" [leida]="svc.esLeida(n.id)" [compacta]="true" (abrir)="abrir($event)" />
       } @empty {
-        <p class="un-empty">{{ svc.loading() ? 'Buscando alertas…' : 'Todo en orden: no hay alertas por ahora.' }}</p>
+        <p class="un-empty">{{ svc.loading() ? 'Buscando alertas…' : svc.mensajeVacio() }}</p>
       }
     </section>
   `,

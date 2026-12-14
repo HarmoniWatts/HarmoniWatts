@@ -1,7 +1,7 @@
 import { computed, DestroyRef, effect, inject, Injectable, signal, untracked } from '@angular/core';
 import { forkJoin, of, Subscription, timer } from 'rxjs';
 import { catchError, map, switchMap } from 'rxjs/operators';
-import type { AlertSeverity, AlertType, DashboardAlert, RecommendationItem } from '../dashboard/dashboard.models';
+import type { AlertSeverity, AlertType, ComfortStatus, DashboardAlert, RecommendationItem } from '../dashboard/dashboard.models';
 import { DashboardService } from '../dashboard/dashboard.service';
 import { ViviendaContextService } from '../vivienda/vivienda-context.service';
 import { environment } from '../../../environments/environment';
@@ -40,6 +40,14 @@ export function desdeRecomendacion(r: RecommendationItem, fecha: string): Notifi
   };
 }
 
+/** Explica por qué no hay notificaciones: pausa por confort (HAR-4) o todo en orden. */
+export function mensajeVacio(confort: ComfortStatus | null): string {
+  if (confort?.type !== 'NO_INTERRUPCION') return 'Todo en orden: no hay alertas por ahora.';
+  const [y, m, d] = confort.until.slice(0, 10).split('-').map(Number);
+  const dia = new Date(y!, m! - 1, d!).toLocaleDateString('es-CO', { weekday: 'long' });
+  return `Notificaciones en pausa hasta las ${confort.until.slice(11, 16)} del ${dia}, según tus preferencias de confort.`;
+}
+
 /** Alertas primero (más graves y recientes arriba); después las recomendaciones IA. */
 export function ordenarNotificaciones(ns: Notificacion[]): Notificacion[] {
   return [...ns].sort((a, b) => {
@@ -62,6 +70,10 @@ export class NotificacionesService {
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
   readonly panelAbierto = signal(false);
+  /** Horario de confort vigente (HAR-4) o null. */
+  readonly confort = signal<ComfortStatus | null>(null);
+  /** Texto cuando no hay nada que mostrar. */
+  readonly mensajeVacio = computed(() => mensajeVacio(this.confort()));
   /** Alerta importante nueva para mostrar como aviso emergente. */
   readonly aviso = signal<Notificacion | null>(null);
 
@@ -78,8 +90,8 @@ export class NotificacionesService {
     const ref = effect(() => {
       const contrato = this.ctx.contrato();
       const ubicacion = this.ctx.ubicacion();
-      this.ctx.selected();
-      untracked(() => this.programar(contrato, ubicacion));
+      const idVivienda = this.ctx.selected()?.id;
+      untracked(() => this.programar(contrato, ubicacion, idVivienda));
     });
     destroyRef.onDestroy(() => {
       ref.destroy();
@@ -89,7 +101,7 @@ export class NotificacionesService {
   }
 
   recargar(): void {
-    this.programar(this.ctx.contrato(), this.ctx.ubicacion());
+    this.programar(this.ctx.contrato(), this.ctx.ubicacion(), this.ctx.selected()?.id);
   }
 
   esLeida(id: string): boolean {
@@ -118,38 +130,45 @@ export class NotificacionesService {
   private programar(
     contrato: { noContrato: string; codComercializadora: string } | null,
     ubicacion: { idZona: number; codMercado: string; estrato: number } | null,
+    idVivienda: number | undefined,
   ): void {
     this.sub?.unsubscribe();
     this.items.set([]);
+    this.confort.set(null);
     this.error.set(null);
     if (!contrato && !ubicacion) return;
     this.sub = timer(0, REFRESCO_MS)
       .pipe(
         switchMap(() => {
           this.loading.set(true);
-          const alertas$ = this.api
-            .getAlerts({ ...(contrato ?? {}), ...(ubicacion ?? {}), at: horaSimulada() ?? undefined })
-            .pipe(map((r) => r.alerts.map(desdeAlerta)));
+          const vivienda = { ...(ubicacion ?? {}), idVivienda, at: horaSimulada() ?? undefined };
+          const estado$ = this.api
+            .getAlerts({ ...(contrato ?? {}), ...vivienda })
+            .pipe(map((r) => ({ alertas: r.alerts.map(desdeAlerta), confort: r.comfort ?? null })));
           const ia$ = contrato
             ? this.api
-                .getRecommendations({ ...contrato, limit: 3 })
+                .getRecommendations({ ...contrato, ...vivienda, limit: 3 })
                 .pipe(
                   map((r) => r.items.map((x) => desdeRecomendacion(x, ahoraLocal()))),
                   catchError(() => of([] as Notificacion[])),
                 )
             : of([] as Notificacion[]);
-          return forkJoin({ alertas: alertas$, ia: ia$ }).pipe(
+          return forkJoin({ estado: estado$, ia: ia$ }).pipe(
             catchError(() => {
               this.error.set('No se pudieron cargar las alertas.');
-              return of({ alertas: [] as Notificacion[], ia: [] as Notificacion[] });
+              return of({ estado: { alertas: [] as Notificacion[], confort: null }, ia: [] as Notificacion[] });
             }),
           );
         }),
       )
-      .subscribe(({ alertas, ia }) => {
+      .subscribe(({ estado: { alertas, confort }, ia }) => {
         this.loading.set(false);
-        this.items.set(ordenarNotificaciones([...alertas, ...ia]));
-        this.avisarNuevas(alertas);
+        this.confort.set(confort);
+        // En «no interrupción» tampoco se notifican las recomendaciones
+        const enPausa = confort?.type === 'NO_INTERRUPCION';
+        if (enPausa) this.aviso.set(null);
+        this.items.set(enPausa ? [] : ordenarNotificaciones([...alertas, ...ia]));
+        this.avisarNuevas(enPausa ? [] : alertas);
       });
   }
 

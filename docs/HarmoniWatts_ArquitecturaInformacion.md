@@ -81,7 +81,7 @@ flowchart TB
         C1["2.1 Información personal"]
         C2["2.2 Mi vivienda"]
         C3["2.3 Electrodomésticos"]
-        C4["2.4 Preferencias de confort 🔜"]
+        C4["2.4 Preferencias de confort"]
     end
 
     subgraph tarifas["3. Tarifas 🔜"]
@@ -125,7 +125,7 @@ flowchart TB
 | | 2.1 Información personal | Datos básicos; cambiar contraseña | ✅ | `/perfil/editar/*` |
 | | 2.2 Mi vivienda | Alta, edición y listado de hogares | ✅ | `/mi-vivienda` |
 | | 2.3 Electrodomésticos | CRUD por vivienda; fijos vs desplazables | ✅ | `/cuenta/electrodomesticos` |
-| | 2.4 Preferencias de confort | Horarios de no interrupción | 🔜 | Visible en hub como «próximamente» |
+| | 2.4 Preferencias de confort | Horarios de no interrupción y de ausencia | ✅ | `/cuenta/confort` (HAR-4) |
 | **3. Tarifas** | 3.1 Vista de tarifas | Tarifa actual, gráfico 24 h, calendario próximos días | 🔜 | Ítem lateral deshabilitado |
 | | 3.2 Conexiones externas | Estado de conexión con comercializadora; gestionar permisos | 🔜 | Integración futura |
 | | ~~Vista de consumo~~ | — | — | **Eliminado** — ver módulo 1 |

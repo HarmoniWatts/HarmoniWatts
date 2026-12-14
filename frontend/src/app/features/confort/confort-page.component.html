@@ -1,0 +1,128 @@
+<div class="cf-page">
+  <header class="cf-head">
+    <a routerLink="/cuenta" class="cf-back">← Volver a Cuenta</a>
+    <h1 class="cf-title">Preferencias de confort</h1>
+    <p class="cf-sub">
+      Define cuándo no quieres interrupciones y cuándo no hay nadie en casa. Las notificaciones y las recomendaciones
+      respetarán esos horarios.
+    </p>
+  </header>
+
+  <div class="cf-vivienda"><app-vivienda-selector /></div>
+
+  @if (ctx.error()) {
+    <p class="cf-msg cf-msg--error" role="alert">
+      {{ ctx.error() }} <button type="button" class="cf-link" (click)="reintentarViviendas()">Reintentar</button>
+    </p>
+  }
+  @if (error()) {
+    <p class="cf-msg cf-msg--error" role="alert">
+      {{ error() }} <button type="button" class="cf-link" (click)="cargar()">Reintentar</button>
+    </p>
+  }
+
+  @if (ctx.selected()) {
+    <section class="cf-card" aria-labelledby="cf-lista-titulo">
+      <h2 id="cf-lista-titulo" class="cf-section">Tus horarios</h2>
+      @for (b of bloques(); track $index; let i = $index) {
+        <div class="cf-item" [class.cf-item--editando]="editando() === i">
+          <span class="cf-tag" [class.cf-tag--fuera]="b.tipo === 'FUERA_CASA'">{{ tipoLabel[b.tipo] }}</span>
+          <span class="cf-item-texto">
+            <strong>{{ etiquetaHoras(b) }}</strong>
+            <small>{{ etiquetaDias(b.dias) }}</small>
+          </span>
+          <span class="cf-item-acciones">
+            <button type="button" class="cf-btn cf-btn--ghost cf-btn--sm" (click)="editar(i)" [disabled]="bloqueado()">Editar</button>
+            <button type="button" class="cf-btn cf-btn--danger cf-btn--sm" (click)="eliminar(i)" [disabled]="bloqueado()">Eliminar</button>
+          </span>
+        </div>
+      } @empty {
+        @if (loading()) {
+          <p class="cf-muted">Cargando horarios…</p>
+        } @else if (cargado()) {
+          <p class="cf-muted">Aún no tienes horarios. Sin ellos, las notificaciones pueden llegar a cualquier hora.</p>
+        }
+      }
+    </section>
+
+    <section class="cf-card" aria-labelledby="cf-form-titulo">
+      <h2 id="cf-form-titulo" class="cf-section">{{ editando() == null ? 'Agregar horario' : 'Editar horario' }}</h2>
+
+      <fieldset class="cf-field">
+        <legend>Tipo</legend>
+        <div class="cf-tipos">
+          @for (t of tipos; track t.valor) {
+            <label class="cf-tipo" [class.cf-tipo--on]="form().tipo === t.valor">
+              <input type="radio" name="tipo" [value]="t.valor" [ngModel]="form().tipo" (ngModelChange)="cambiar({ tipo: $event })" />
+              <span><strong>{{ t.titulo }}</strong><small>{{ t.detalle }}</small></span>
+            </label>
+          }
+        </div>
+      </fieldset>
+
+      <fieldset class="cf-field">
+        <legend>Días</legend>
+        <div class="cf-chips">
+          @for (a of atajos; track a.label) {
+            <button
+              type="button"
+              class="cf-chip"
+              [class.cf-chip--on]="mismosDias(form().dias, a.dias)"
+              [attr.aria-pressed]="mismosDias(form().dias, a.dias)"
+              (click)="cambiar({ dias: a.dias })"
+            >
+              {{ a.label }}
+            </button>
+          }
+        </div>
+        <div class="cf-chips">
+          @for (d of diasCortos; track d; let i = $index) {
+            <button
+              type="button"
+              class="cf-chip cf-chip--dia"
+              [class.cf-chip--on]="form().dias.includes(i + 1)"
+              [attr.aria-pressed]="form().dias.includes(i + 1)"
+              [attr.aria-label]="diasLargos[i]"
+              (click)="alternarDia(i + 1)"
+            >
+              {{ d }}
+            </button>
+          }
+        </div>
+      </fieldset>
+
+      <fieldset class="cf-field">
+        <legend>Horario</legend>
+        <div class="cf-horas">
+          @if (!todoElDia()) {
+            <label>Desde <input class="cf-input" type="time" name="inicio" [ngModel]="form().horaInicio" (ngModelChange)="cambiar({ horaInicio: $event })" /></label>
+            <label>Hasta <input class="cf-input" type="time" name="fin" [ngModel]="form().horaFin" (ngModelChange)="cambiar({ horaFin: $event })" /></label>
+          }
+          <label class="cf-check">
+            <input type="checkbox" name="todo" [checked]="todoElDia()" (change)="alternarTodoElDia($any($event.target).checked)" />
+            Todo el día
+          </label>
+        </div>
+        @if (form().horaInicio && form().horaFin && form().horaFin < form().horaInicio) {
+          <p class="cf-ayuda">Termina a las {{ form().horaFin }} del día siguiente.</p>
+        }
+      </fieldset>
+
+      @if (formError()) {
+        <p class="cf-msg cf-msg--error" role="alert">{{ formError() }}</p>
+      }
+      @if (ok()) {
+        <p class="cf-msg cf-msg--ok" role="status">{{ ok() }}</p>
+      }
+
+      <div class="cf-acciones">
+        <button type="button" class="cf-btn" (click)="guardar()" [disabled]="bloqueado()">
+          {{ saving() ? 'Guardando…' : editando() == null ? 'Agregar horario' : 'Guardar cambios' }}
+        </button>
+        @if (editando() != null) {
+          <button type="button" class="cf-btn cf-btn--ghost" (click)="limpiarForm()" [disabled]="saving()">Cancelar</button>
+        }
+      </div>
+    </section>
+  }
+</div>
