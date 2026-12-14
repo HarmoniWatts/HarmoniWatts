@@ -1,7 +1,15 @@
+from flask.templating import Environment
 from pydantic_settings import BaseSettings, SettingsConfigDict
 
 class Settings(BaseSettings):
     model_config = SettingsConfigDict(env_file=".env", extra="ignore")
+    
+    # Application
+    APP_NAME: str = "optimization-service"
+    ENVIRONMENT: Environment = Environment.DEVELOPMENT
+    DEBUG: bool = True
+    HOST: str = "0.0.0.0"
+    PORT: int = 8005
 
     # Servicios externos
     USER_SERVICE_URL: str = "http://user-service:8002"
@@ -10,7 +18,15 @@ class Settings(BaseSettings):
     NOTIFICATION_SERVICE_URL: str = "http://notification-service:8009"
 
     # BD propia
-    DATABASE_URL: str = "postgresql://user:pass@postgres:5432/optimization"
+    # PostgreSQL
+    POSTGRES_HOST: str = "localhost"
+    POSTGRES_PORT: int = 5432
+    POSTGRES_USER: str = "postgres"
+    POSTGRES_PASSWORD: str = "Javascript#12"
+    POSTGRES_DATABASE: str = "harmoniwatts"
+    
+    DATABASE_URL: str = f"postgresql+psycopg2://{POSTGRES_USER}:{POSTGRES_PASSWORD}@{POSTGRES_HOST}:{POSTGRES_PORT}/{POSTGRES_DATABASE}"
+    
     MONGO_URL: str = "mongodb://mongo:27017"
     MONGO_DB: str = "harmoniwatts"
     RABBITMQ_URL: str = "amqp://guest:guest@rabbitmq:5672/"
