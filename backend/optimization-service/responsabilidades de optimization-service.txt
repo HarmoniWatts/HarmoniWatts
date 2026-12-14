@@ -1,0 +1,95 @@
+# Responsabilidades de `optimization-service`
+
+`optimization-service` es el **núcleo de valor** de HarmoniWatts. Su responsabilidad principal es **decidir cuándo y cómo consumir** para maximizar el ahorro sin comprometer el confort, y dejar trazabilidad de esas decisiones. Aquí el resumen de sus responsabilidades, agrupadas por dominio.
+
+---
+
+## 1. Responsabilidades principales
+
+### 1.1 Generación de ventanas de oportunidad
+- Cruzar **predicción de consumo** (`prediction-service`) con **tarifa por franja** (`tariff-service`) y **preferencias de confort** (`user-service`).
+- Calcular, por electrodoméstico desplazable, las **ventanas horarias** donde conviene consumir.
+- Calcular el **ahorro potencial** (COP y %) contra el patrón de uso actual del usuario.
+- Aplicar **restricciones de confort**: horarios no interrumpibles, temperatura preferida, preferencias explícitas.
+- Generar un **ranking** de oportunidades ordenado por ahorro.
+
+### 1.2 Clasificación de cargas flexibles
+- Detectar qué electrodomésticos son **optimizables** y cuáles **fijos**, a partir de patrones de uso y atributos (`es_desplazable`, `horas_desplazables`).
+- Sugerir la clasificación al usuario y **respetar la confirmación/corrección** que este haga en `user-service`.
+
+### 1.3 Generación de recomendaciones accionables
+- Convertir cada ventana de oportunidad en una **recomendación concreta** ("mueve la lavadora de 18:00 a 02:00").
+- Estimar el **ahorro** y el **impacto en confort** de cada recomendación.
+- Priorizar recomendaciones para que el usuario vea primero las de mayor valor.
+
+### 1.4 Registro y trazabilidad de decisiones
+- Persistir cada decisión en `DecisionRecomendacion`: qué ventana se eligió, qué alternativas se descartaron, qué restricciones se aplicaron, qué modelo se usó.
+- Permitir **auditoría** y **aprendizaje** (reentrenamiento del clasificador, ajuste de heurísticas).
+- Exponer el historial para `report-service` (informe mensual) y para el usuario.
+
+### 1.5 Gestión del ciclo de vida de la recomendación
+- Exponer `POST /recomendaciones/{id}/aceptar` y `/rechazar`.
+- Actualizar el estado (`pendiente` → `aceptada`/`rechazada`/`ejecutada`).
+- Si la aceptación implica cambiar una preferencia, coordinar con `user-service`.
+- Emitir evento para `notification-service` (aviso al usuario).
+
+---
+
+## 2. Responsabilidades secundarias
+
+### 2.1 Reacción a eventos
+- Recalcular ventanas cuando:
+  - Se publica una nueva tarifa (`tarifa.publicada`).
+  - Se genera una nueva predicción (`prediccion.generada`).
+  - El usuario cambia preferencias o cargas flexibles (`preferencias.actualizadas`, `electrodomestico.actualizado`).
+- Batch diario (05:00 America/Bogota) como respaldo.
+
+### 2.2 Exposición de API
+- `GET /oportunidades` → ranking de ventanas.
+- `GET /recomendaciones` → recomendaciones accionables.
+- `POST /recomendaciones/{id}/aceptar|rechazar`.
+- `GET /decisiones` → historial de decisiones (auditoría).
+
+### 2.3 Persistencia
+- `VentanaOportunidad` (ventanas calculadas).
+- `Recomendacion` (recomendaciones accionables).
+- `DecisionRecomendacion` (trazabilidad de decisiones).
+- `ClasificacionCarga` (sugerencias de flexibilidad).
+
+---
+
+## 3. Lo que NO es su responsabilidad
+
+| Actividad | Dueño real |
+|---|---|
+| CRUD de preferencias de confort | `user-service` |
+| CRUD de electrodomésticos y `es_desplazable` | `user-service` |
+| Predicción de consumo | `prediction-service` |
+| Tarifa activa, franjas, componentes | `tariff-service` |
+| Ingesta de consumo | `consumption-service` |
+| Notificaciones push/email | `notification-service` |
+| Generación de informes PDF/CSV | `report-service` |
+| Autenticación y roles | `auth-service` |
+| Cálculo de costos históricos (dashboard) | `billing-estimation-service` (o `consumption-service` si ya calcula costo/hora) |
+
+**Regla:** `optimization-service` **lee** datos maestros (vía API) y **produce** decisiones analíticas; nunca es dueño de datos maestros ni de ingesta.
+
+---
+
+## 4. Resumen en una frase
+
+`optimization-service` **decide** cuándo conviene consumir (ventanas de oportunidad), **clasifica** qué cargas son flexibles, **genera** recomendaciones accionables, **registra** por qué tomó cada decisión y **reacciona** a cambios de tarifa, predicción o preferencias, respetando siempre el confort del usuario.
+
+---
+
+## 5. Tabla resumen
+
+| Dimensión | Responsabilidad |
+|---|---|
+| **Entrada** | Predicción, tarifa, preferencias, cargas flexibles |
+| **Procesamiento** | Cruce + optimización + aplicación de confort |
+| **Salida** | Ventanas, ranking, recomendaciones, decisiones registradas |
+| **Persistencia** | `VentanaOportunidad`, `Recomendacion`, `DecisionRecomendacion`, `ClasificacionCarga` |
+| **Reactividad** | Eventos + batch diario |
+| **API** | `/oportunidades`, `/recomendaciones`, `/decisiones` |
+| **NO hace** | Datos maestros, ingesta, predicción, notificación, reportes |
