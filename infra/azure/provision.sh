@@ -85,7 +85,11 @@ if ! az vm show -g "$RG" -n "$VM" >/dev/null 2>&1; then
 else
   echo "    La VM ya existe; se omite."
 fi
-az vm auto-shutdown -g "$RG" -n "$VM" --time "$SHUTDOWN_UTC" -o none
+echo "==> Apagado automático diario (${SHUTDOWN_UTC} UTC)"
+if ! az vm auto-shutdown -g "$RG" -n "$VM" --time "$SHUTDOWN_UTC" -o none 2>/dev/null; then
+  echo "    Azure no lo ofrece en $LOCATION; se programa desde la propia VM."
+  RG="$RG" VM="$VM" SHUTDOWN_UTC="$SHUTDOWN_UTC" bash "$HERE/auto-apagado-vm.sh"
+fi
 
 echo "==> Identidad OIDC para GitHub Actions"
 az identity create -g "$RG" -n "$IDENTITY" -o none

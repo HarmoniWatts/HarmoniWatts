@@ -18,6 +18,7 @@ Internet ──443──► Traefik (k3s) ─┬─ /auth ......................
 | Archivo | Qué hace |
 |---|---|
 | `infra/azure/provision.sh` | Crea grupo de recursos, IP + DNS, NSG, VM con k3s, apagado automático e identidad administrada (OIDC) para GitHub |
+| `infra/azure/auto-apagado-vm.sh` | Apagado diario desde la propia VM, en regiones sin auto-shutdown de Azure (lo llama `provision.sh`) |
 | `infra/azure/configure-k3s-oidc.sh` | Hace que el API server de k3s acepte los tokens de Keycloak (login de Headlamp) |
 | `infra/azure/get-kubeconfig.sh` | Saca el kubeconfig de la VM y lo guarda como secreto `KUBECONFIG` en GitHub |
 | `k8s/base/` | Manifiestos (Kustomize) de todos los servicios |
@@ -59,6 +60,14 @@ bash infra/azure/provision.sh
 Variables opcionales: `LOCATION` (por defecto `eastus2`), `DNS_LABEL` (`harmoniwatts`,
 debe ser único en la región), `VM_SIZE`, `SHUTDOWN_UTC` (`0400` = 23:00 en Colombia).
 Ejemplo: `DNS_LABEL=harmoniwatts-demo bash infra/azure/provision.sh`.
+
+**Azure for Students** solo permite algunas regiones (se ven con `az policy assignment list`). La
+instalación actual usa Chile Central; exporta estas variables antes de ejecutar **cualquiera**
+de los scripts de `infra/azure`:
+
+```bash
+export LOCATION=chilecentral VM_SIZE=Standard_B2as_v2 DNS_LABEL=harmoniwatts-ud
+```
 
 El script crea el environment **`azure`** en GitHub y guarda `AZURE_CLIENT_ID`,
 `AZURE_TENANT_ID`, `AZURE_SUBSCRIPTION_ID` y las variables `AZURE_RESOURCE_GROUP`,
@@ -106,6 +115,10 @@ MongoDB se carga automáticamente con `BD/datos` (Job `mongo-seed`).
 
 > Si restauras `keycloak_db`, los usuarios y el realm vienen del snapshot. Si no, el realm
 > se importa desde `keycloak-realm/realm-export.json` con el dominio público agregado.
+> Ojo: un `keycloak_db` local también reemplaza al administrador de Keycloak por el local y no
+> incluye el dominio público. Para pasar solo los usuarios, exporta el realm `harmoniwatts`
+> (`kc.sh export --realm harmoniwatts --users same_file`), agrega el dominio al cliente
+> `harmoniwatts-frontend` e impórtalo en lugar del que creó el despliegue.
 
 ## Uso diario
 
