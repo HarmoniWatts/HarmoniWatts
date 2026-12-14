@@ -163,16 +163,20 @@ COMMENT ON COLUMN PreferenciaConfort.modo_automatizacion IS 'true=automático, f
 CREATE TABLE HorarioNoInterrupcion (
     id_horario BIGSERIAL PRIMARY KEY,
     id_vivienda BIGINT NOT NULL,
+    tipo VARCHAR(20) NOT NULL DEFAULT 'NO_INTERRUPCION',
     dia_semana INTEGER,
     hora_inicio TIME NOT NULL,
     hora_fin TIME NOT NULL,
     activo BOOLEAN DEFAULT TRUE,
     CONSTRAINT fk_horario_vivienda FOREIGN KEY (id_vivienda) REFERENCES Vivienda(id_vivienda) ON DELETE CASCADE,
-    CONSTRAINT chk_dia_semana CHECK (dia_semana BETWEEN 1 AND 7)
+    CONSTRAINT chk_dia_semana CHECK (dia_semana BETWEEN 1 AND 7),
+    CONSTRAINT chk_horario_tipo CHECK (tipo IN ('NO_INTERRUPCION', 'FUERA_CASA'))
 );
 
 COMMENT ON TABLE HorarioNoInterrupcion IS 'Bloques horarios restringidos donde no se debe interrumpir';
 COMMENT ON COLUMN HorarioNoInterrupcion.dia_semana IS '1=lunes, 7=domingo';
+COMMENT ON COLUMN HorarioNoInterrupcion.tipo IS 'NO_INTERRUPCION: sin notificaciones; FUERA_CASA: nadie en la vivienda (HAR-4)';
+COMMENT ON COLUMN HorarioNoInterrupcion.hora_fin IS 'Si es menor que hora_inicio cruza la medianoche; 00:00 a 00:00 = todo el día';
 
 CREATE INDEX idx_horario_vivienda ON HorarioNoInterrupcion(id_vivienda);
 
