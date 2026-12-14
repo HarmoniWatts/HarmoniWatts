@@ -31,7 +31,7 @@ export function severidadExceso(exceso) {
 }
 
 /** Tipo de hora 0–23 ('VALLE' | 'MEDIA' | 'PICO') y precio, desde precios[] de tariff-service (hora 1–24). */
-function porHora(precios) {
+export function porHora(precios) {
   const tipos = Array(24).fill(null);
   const valor = Array(24).fill(null);
   for (const p of precios ?? []) {

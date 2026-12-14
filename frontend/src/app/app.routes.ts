@@ -43,6 +43,11 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'cuenta/confort',
+        loadComponent: () =>
+          import('./features/confort/confort-page.component').then((m) => m.ConfortPageComponent),
+      },
+      {
         path: 'perfil/editar/datos',
         loadComponent: () =>
           import('./features/profile/perfil-datos.component').then((m) => m.PerfilDatosComponent),

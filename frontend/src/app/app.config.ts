@@ -54,6 +54,16 @@ const electrodomesticosBearerCondition = electroBase
     })
   : null;
 
+/** insights-service lee con el token del usuario los horarios de confort de su vivienda (HAR-4). */
+const insightsBase = (environment.dashboardInsightsBaseUrl ?? '').replace(/\/$/, '');
+const insightsBearerCondition =
+  insightsBase && insightsBase !== apiBase
+    ? createInterceptorCondition<IncludeBearerTokenCondition>({
+        urlPattern: new RegExp(`^${escapeRegExp(insightsBase)}(/.*)?$`, 'i'),
+        bearerPrefix: 'Bearer',
+      })
+    : null;
+
 const harmoniRegBase = (environment.harmoniRegisterBaseUrl ?? '').replace(/\/$/, '');
 const harmoniRegisterBearerCondition =
   harmoniRegBase && harmoniRegBase !== apiBase
@@ -75,6 +85,7 @@ export const appConfig: ApplicationConfig = {
         apiBearerCondition,
         ...(viviendaBearerCondition ? [viviendaBearerCondition] : []),
         ...(electrodomesticosBearerCondition ? [electrodomesticosBearerCondition] : []),
+        ...(insightsBearerCondition ? [insightsBearerCondition] : []),
         ...(harmoniRegisterBearerCondition ? [harmoniRegisterBearerCondition] : []),
       ],
     },

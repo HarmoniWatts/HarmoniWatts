@@ -42,7 +42,7 @@ import { NotificacionesService } from './notificaciones.service';
               } @else if (svc.error()) {
                 {{ svc.error() }}
               } @else {
-                Todo en orden: no hay alertas por ahora.
+                {{ svc.mensajeVacio() }}
               }
             </p>
           }

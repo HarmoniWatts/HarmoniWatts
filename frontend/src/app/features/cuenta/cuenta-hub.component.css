@@ -48,20 +48,6 @@ a.ch-card:hover {
   transform: translateY(-1px);
 }
 
-.ch-card--disabled {
-  opacity: 0.72;
-  cursor: not-allowed;
-  border-color: var(--color-border-soft);
-  background: var(--color-surface-2);
-  pointer-events: none;
-  user-select: none;
-}
-
-.ch-card-cta--muted {
-  color: var(--color-text-subtle);
-  font-weight: 600;
-}
-
 .ch-card-ic {
   width: 40px;
   height: 40px;

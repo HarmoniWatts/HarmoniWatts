@@ -43,6 +43,8 @@ spec:
               value: http://harmoniwatts-prediction-service:8000
             - name: TARIFF_SERVICE_URL
               value: http://harmoniwatts-tariff-service:8006
+            - name: VIVIENDA_SERVICE_URL
+              value: http://vivienda-api:8082
             - name: DEFAULT_TIMEZONE
               value: America/Bogota
           readinessProbe:

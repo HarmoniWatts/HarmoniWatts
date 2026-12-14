@@ -99,6 +99,17 @@ export interface DashboardQueryParams {
   codComercializadora?: string;
 }
 
+/** Recomendaciones: con la tarifa y los horarios de confort de la vivienda (HAR-4). */
+export interface RecommendationsQueryParams extends DashboardQueryParams {
+  idVivienda?: number;
+  idZona?: number;
+  codMercado?: string;
+  estrato?: number;
+  limit?: number;
+  /** Hora simulada 'YYYY-MM-DDTHH:mm' (solo pruebas en desarrollo). */
+  at?: string;
+}
+
 // ---------------------------------------------------------------- HAR-25: predicción
 export type PredictionConfidenceLevel = 'HIGH' | 'MEDIUM' | 'LOW';
 
@@ -160,10 +171,20 @@ export interface DashboardAlertsResponse {
   generatedAt: string;
   timezone: string;
   alerts: DashboardAlert[];
-  sources: { tariff: string; consumption: string };
+  /** Horario de confort vigente (HAR-4) o null. */
+  comfort?: ComfortStatus | null;
+  sources: { tariff: string; consumption: string; comfort?: string };
+}
+
+export interface ComfortStatus {
+  type: 'NO_INTERRUPCION' | 'FUERA_CASA';
+  /** Hora local 'YYYY-MM-DDTHH:mm' en que termina. */
+  until: string;
 }
 
 export interface AlertsQueryParams {
+  /** Para respetar los horarios de confort de la vivienda (HAR-4). */
+  idVivienda?: number;
   noContrato?: string;
   codComercializadora?: string;
   idZona?: number;

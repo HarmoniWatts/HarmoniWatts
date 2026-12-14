@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { cuando } from './notificacion-item.component';
-import { desdeAlerta, desdeRecomendacion, ordenarNotificaciones } from './notificaciones.service';
+import { desdeAlerta, desdeRecomendacion, mensajeVacio, ordenarNotificaciones } from './notificaciones.service';
 
 describe('notificaciones', () => {
   it('alertas primero, por severidad y luego las más recientes; IA al final', () => {
@@ -12,6 +12,12 @@ describe('notificaciones', () => {
     ]);
     expect(ns.map((n) => n.id)).toEqual(['b', 'c', 'a', 'ia-r1']);
     expect(ns[3]).toMatchObject({ origen: 'IA', severidad: null, tipo: 'RECOMMENDATION' });
+  });
+
+  it('sin notificaciones: indica la pausa solo en «no interrupción» (HAR-4)', () => {
+    expect(mensajeVacio({ type: 'NO_INTERRUPCION', until: '2026-12-15T06:00' })).toContain('en pausa hasta las 06:00 del martes');
+    expect(mensajeVacio({ type: 'FUERA_CASA', until: '2026-12-15T06:00' })).toContain('Todo en orden');
+    expect(mensajeVacio(null)).toContain('Todo en orden');
   });
 
   it('cuando() muestra tiempo relativo legible', () => {

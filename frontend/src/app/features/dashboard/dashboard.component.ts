@@ -415,6 +415,8 @@ export class DashboardComponent {
       codComercializadora: contrato.codComercializadora,
     };
 
+    const vivienda = { ...(this.viviendaCtx.ubicacion() ?? {}), idVivienda: this.viviendaCtx.selected()?.id };
+
     forkJoin({
       summary: this.dashboardApi.getSummary(q).pipe(
         catchError(() => {
@@ -428,7 +430,7 @@ export class DashboardComponent {
           return of(null);
         }),
       ),
-      recommendations: this.dashboardApi.getRecommendations({ ...q, limit: 3 }).pipe(
+      recommendations: this.dashboardApi.getRecommendations({ ...q, ...vivienda, limit: 3 }).pipe(
         catchError(() => {
           this.sectionError.update((e) => ({ ...e, reco: true }));
           return of(null);

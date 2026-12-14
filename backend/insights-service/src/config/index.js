@@ -9,6 +9,8 @@ export const consumptionServiceUrl = process.env.CONSUMPTION_SERVICE_URL || 'htt
 export const predictionServiceUrl = process.env.PREDICTION_SERVICE_URL || 'http://localhost:3003';
 /** tariff-service: tarifa real de la vivienda para las alertas de franja (HAR-21). */
 export const tariffServiceUrl = process.env.TARIFF_SERVICE_URL || 'http://localhost:8006';
+/** vivienda-api: horarios de confort de la vivienda (HAR-4). */
+export const viviendaServiceUrl = process.env.VIVIENDA_SERVICE_URL || 'http://localhost:8082';
 export const defaultTimezone = process.env.DEFAULT_TIMEZONE || 'America/Bogota';
 export const tariffBands = [
     { type: 'VALLE', label: 'Valle', startHour: 0, endHour: 6, price: 280 },
@@ -24,6 +26,7 @@ export default {
     consumptionServiceUrl,
     predictionServiceUrl,
     tariffServiceUrl,
+    viviendaServiceUrl,
     defaultTimezone,
     tariffBands
 };
