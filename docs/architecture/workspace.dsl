@@ -18,7 +18,7 @@ workspace "HarmoniWatts" "Sistema de Predicción y Análisis de Consumo Energét
                 api_routes = component "API Routes" "Endpoints REST" "FastAPI Router"
                 data_service = component "Data Service" "Lógica de ingesta" "FastAPI Service"
                 mongo_driver = component "MongoDB Driver" "Acceso a MongoDB" "Motor"
-                celery_tasks = component "Celery Tasks" "Procesamiento asincrónico" "Celery"
+                sync_service = component "Sync Service" "Sincronización horaria de lecturas" "FastAPI Service"
             }
 
             insights_api = container "Insights Service" "Agregación y análisis de datos" "Node.js/Express" {
@@ -41,16 +41,19 @@ workspace "HarmoniWatts" "Sistema de Predicción y Análisis de Consumo Energét
                 appliances_repo = component "Appliances Repository" "Acceso a datos" "Spring JPA"
             }
 
-            prediction_api = container "Prediction Service" "IA para predicción de consumo mensual" "Python/FastAPI" {
-                ml_model = component "ML Model" "Modelo de Machine Learning" "TensorFlow/scikit-learn"
+            prediction_api = container "Prediction Service" "Predicción de consumo con IA" "Python/FastAPI" {
+                ml_model = component "ML Model" "Modelo de Machine Learning" "PyTorch/MLflow"
                 prediction_routes = component "Prediction Routes" "Endpoints de predicción" "FastAPI Router"
                 data_aggregator = component "Data Aggregator" "Agregación de datos históricos" "Python Service"
+                history_client = component "Consumption Client" "Cliente HTTP" "httpx"
+                prediction_repo = component "Prediction Repository" "Acceso a datos de predicciones" "Motor"
             }
 
-            tariff_api = container "Tariff Service" "Persistencia y gestión de tarifas energéticas" "Java/Spring Boot" {
-                tariff_controller = component "Tariff Controller" "Endpoints de tarifas" "Spring Controller"
-                tariff_service = component "Tariff Service" "Lógica de tarifas" "Spring Service"
-                tariff_repo = component "Tariff Repository" "Acceso a datos de tarifas" "Spring JPA"
+            tariff_api = container "Tariff Service" "Extracción, persistencia y consulta de tarifas energéticas" "Python/FastAPI" {
+                tariff_routes = component "Tariff Routes" "Endpoints de tarifas" "FastAPI Router"
+                tariff_service = component "Tariff Service" "Tarifas vigentes, históricas y estimación" "FastAPI Service"
+                tariff_extraction = component "Extraction Service" "Descarga y lectura de las tarifas publicadas" "pdfplumber"
+                tariff_repo = component "Tariff Repository" "Acceso a datos de tarifas" "SQLAlchemy"
             }
 
             optimization_api = container "Optimization Service" "Ventanas de oportunidad y recomendaciones de horario" "Python/FastAPI" {
@@ -77,9 +80,6 @@ workspace "HarmoniWatts" "Sistema de Predicción y Análisis de Consumo Energét
                 users_table = component "Users Table" "Datos de usuarios" "PostgreSQL Table"
             }
 
-            # Cache y Task Queue
-            redis = container "Redis" "Cache y task queue" "Redis" "Cache"
-
             # Autenticación
             keycloak = container "Keycloak" "SSO y gestión de identidades" "Keycloak" "Identity Provider"
         }
@@ -89,7 +89,7 @@ workspace "HarmoniWatts" "Sistema de Predicción y Análisis de Consumo Energét
         user -> utility "Paga servicios"
         iot_device -> utility "Envía lecturas de consumo (contador inteligente)"
         utility -> consumption_api "Proporciona datos históricos de consumo"
-        tariff_provider -> tariff_api "Envía tarifas energéticas dinámicas"
+        tariff_provider -> tariff_extraction "Publica las tarifas energéticas"
 
         # Relaciones Frontend-Backend
         web -> consumption_api "GET /api/v1/consumption"
@@ -110,18 +110,16 @@ workspace "HarmoniWatts" "Sistema de Predicción y Análisis de Consumo Energét
 
         # Relaciones con Bases de Datos
         consumption_api -> mongodb "Lee/escribe datos de consumo"
-        consumption_api -> redis "Task queue (Celery)"
         houses_api -> postgresql "Lee/escribe datos de viviendas"
         appliances_api -> postgresql "Lee/escribe datos de dispositivos"
-        tariff_api -> postgresql "Lee/escribe tarifas por hora"
         optimization_repo -> postgresql "Lee/escribe ventanas y recomendaciones"
         optimization_mongo -> mongodb "Guarda detalle de cálculos"
 
         # Relaciones internas de Consumption Service
         api_routes -> data_service "Procesa requests"
         data_service -> mongo_driver "Accede a datos"
-        data_service -> celery_tasks "Enqueue tasks"
-        celery_tasks -> redis "Lectura de tasks"
+        api_routes -> sync_service "Solicita sincronización"
+        sync_service -> mongo_driver "Guarda lecturas"
 
         # Relaciones internas de Insights Service
         dashboard_routes -> insights_service "Procesa requests"
@@ -130,8 +128,18 @@ workspace "HarmoniWatts" "Sistema de Predicción y Análisis de Consumo Energét
         insights_service -> optimization_client "Consulta oportunidades"
 
         # Relaciones internas de Tariff Service
-        tariff_controller -> tariff_service "Procesa requests"
+        tariff_routes -> tariff_service "Procesa requests"
+        tariff_routes -> tariff_extraction "Solicita extracción"
         tariff_service -> tariff_repo "Accede a datos"
+        tariff_extraction -> tariff_repo "Guarda tarifas"
+
+        # Relaciones internas de Prediction Service
+        prediction_routes -> data_aggregator "Procesa requests"
+        data_aggregator -> ml_model "Solicita predicción"
+        data_aggregator -> prediction_repo "Guarda predicción"
+        data_aggregator -> history_client "Consulta historia"
+        history_client -> consumption_api "Consulta historia horaria"
+        prediction_repo -> mongodb "Lee/escribe predicciones"
 
         # Relaciones internas de Optimization Service
         opportunity_routes -> windows_service "Solicita el ranking"
@@ -155,7 +163,7 @@ workspace "HarmoniWatts" "Sistema de Predicción y Análisis de Consumo Energét
         mongo_driver -> daily_summaries "Lee/escribe"
         houses_repo -> households_table "Lee/escribe"
         appliances_repo -> appliances_table "Lee/escribe"
-        tariff_repo -> postgresql "Lee/escribe tarifas"
+        tariff_repo -> postgresql "Lee/escribe tarifas por hora"
     }
 
     views {
@@ -226,10 +234,6 @@ workspace "HarmoniWatts" "Sistema de Predicción y Análisis de Consumo Energét
             }
             element "Database" {
                 shape Cylinder
-            }
-            element "Cache" {
-                shape Cylinder
-                background #ff6b35
             }
             element "Identity Provider" {
                 background #f97316

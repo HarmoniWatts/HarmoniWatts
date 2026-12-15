@@ -34,7 +34,7 @@ Identidad:            Keycloak (OIDC/OAuth2, Google SSO)
 Registro de usuarios: harmoni-register (Node.js)
 Backend:              Python (FastAPI), Node.js (Express), Java (Spring Boot)
 Bases de datos:       PostgreSQL (negocio), MongoDB (series de tiempo)
-Cache/Async:          Redis, Celery
+Tareas programadas:   CronJobs de Kubernetes
 Orquestación:         Docker Compose (dev)
 ```
 
@@ -60,7 +60,7 @@ Las imágenes se generan desde el DSL con Structurizr (playground online o `stru
 - 👤 Usuario Residencial (propietario/arrendatario)
 - ⚡ Empresa Energética (recibe las lecturas del contador y las entrega al Consumption Service)
 - 📱 Dispositivo IoT (contador inteligente; reporta a la Empresa Energética)
-- 🏷️ Comercializador de Tarifas (sistema externo; envía las tarifas al Tariff Service)
+- 🏷️ Comercializador de Tarifas (sistema externo; publica las tarifas que extrae el Tariff Service)
 
 **Sistema HarmoniWatts** como caja negra.
 
@@ -71,14 +71,13 @@ Las imágenes se generan desde el DSL con Structurizr (playground online o `stru
 3. **Insights Service** (Node.js/Express) - Dashboards
 4. **Vivienda API** (Java/Spring Boot) - Gestión residencial
 5. **Electrodomésticos API** (Java/Spring Boot) - Predicciones
-6. **Prediction Service** (Python/FastAPI + ML) - IA [Planeado]
-7. **Tariff Service** (Java/Spring Boot) - Gestión tarifas [Mockado]
+6. **Prediction Service** (Python/FastAPI + ML) - Predicción de consumo con IA
+7. **Tariff Service** (Python/FastAPI) - Extracción y consulta de tarifas
 8. **Optimization Service** (Python/FastAPI) - Ventanas de oportunidad y recomendaciones de horario
 
 **Infraestructura:**
 - MongoDB (consumo de series de tiempo)
 - PostgreSQL (datos transaccionales)
-- Redis (cache + task queue)
 - Keycloak (SSO)
 
 #### Level 3: Component Diagrams
@@ -86,7 +85,7 @@ Desglose interno de cada microservicio:
 
 **Consumption Service:**
 - API Routes → Data Service → MongoDB Driver
-- Celery Tasks → Redis queue
+- API Routes → Sync Service → MongoDB Driver
 
 **Insights Service:**
 - Dashboard Routes → Insights Service → Clients (Consumption, Prediction, Optimization)
@@ -98,7 +97,10 @@ Desglose interno de cada microservicio:
 - Appliances Controller → Appliances Service → JPA Repository → PostgreSQL
 
 **Prediction Service:**
-- Prediction Routes → ML Model → Data Aggregator → Historical Data
+- Prediction Routes → Data Aggregator → ML Model / Consumption Service → Prediction Repository → MongoDB
+
+**Tariff Service:**
+- Tariff Routes → Tariff Service / Extraction Service → Tariff Repository → PostgreSQL
 
 **Optimization Service:**
 - Routes / Daily Job → Windows Service → Windows Engine y HTTP Clients → Repositories (PostgreSQL, MongoDB)
@@ -116,7 +118,6 @@ Desglose interno de cada microservicio:
 **Tecnologías:**
 - FastAPI (framework async)
 - Motor (MongoDB driver async)
-- Celery (task queue)
 - Pydantic (validación)
 - structlog (logging estructurado)
 
@@ -126,7 +127,7 @@ GET  /health                              → Health check
 GET  /ready                               → Readiness (verifica BD)
 GET  /api/v1/consumption/current/{id}    → Consumo actual en tiempo real
 GET  /api/v1/consumption/daily-total/{id} → Total del día
-POST /ingest                              → Recibir lecturas IoT (Celery async)
+POST /api/v1/consumption/sync/manual/contrato/{no_contrato}/{cod_retail} → Sincronizar lecturas
 ```
 
 **Base de datos:**
@@ -136,7 +137,6 @@ POST /ingest                              → Recibir lecturas IoT (Celery async
 
 **Dependencias externas:**
 - Keycloak (validación JWT)
-- Redis (Celery queue)
 - MongoDB (persistencia)
 
 ---
@@ -167,7 +167,7 @@ POST /api/v1/recommendations/{id}/dismiss → Descartar recomendación
 **Dependencias externas:**
 - Consumption Service (port 8000)
 - Prediction Service (port 8003)
-- Tariff Service (port 8004)
+- Tariff Service (port 8006)
 
 **Flujo de datos:**
 1. Frontend solicita `/api/v1/dashboard/summary`
@@ -268,52 +268,45 @@ GET    /api/v1/internal/contratos/{noContrato}/{codComercializadora}/electrodome
 
 ---
 
-### ⏳ Prediction Service (Planeado - Python/FastAPI + ML)
+### Prediction Service (Python/FastAPI + ML)
 
-**Ubicación:** `backend/prediction-service/` (a crear)
+**Ubicación:** `backend/prediction-service/` · **Puerto:** 8000
 
-**Responsabilidad:** Modelo de Machine Learning que predice consumo mensual basado en:
-- Histórico de consumo del hogar (últimos 12 meses)
-- Característica de electrodomésticos
-- Patrones de uso
-- Factores climáticos
+**Responsabilidad:** Predecir el consumo horario de los siguientes 7 días a partir de la historia del medidor (mínimo 3 semanas) y medir la confianza contra el consumo real.
 
-**Stack propuesto:**
-- FastAPI (API REST)
-- TensorFlow / scikit-learn (ML models)
-- Pandas / NumPy (data processing)
-- PyTorch (si se elige deep learning)
+**Stack:** FastAPI, PyTorch, MLflow, scikit-learn, Motor
 
-**Endpoints (a definir):**
+**Endpoints** (prefijo `/api/v1/prediction`):
 ```
-POST /predict/monthly {appliance_data, historical_consumption}
-     → {prediction: 250kWh, confidence: 0.92}
-
-POST /predict/appliance {device_type, power_rating}
-     → {estimated_monthly_kwh: 150}
-
-GET /model/info
-     → {model_version, accuracy, last_training}
+GET  /contrato/{no_contrato}/{cod_retail}            → Predicción del contrato
+GET  /contrato/{no_contrato}/{cod_retail}/pronostico → Pronóstico frente al consumo real, con confianza
+GET  /{meter_no}                                     → Predicción por medidor
+POST /batch                                          → Predicción de varios medidores
+GET  /model/status                                   → Estado del modelo
 ```
 
-**Especificación completa:** `docs/architecture/DATA_DICTIONARY.md`
+**Se relaciona con:** Consumption Service (historia horaria) y MongoDB (predicciones).
 
 ---
 
-### 🔄 Tariff Service (Mockado actualmente)
+### Tariff Service (Python/FastAPI)
 
-**Estado:** Implementación básica (stubs HTTP)
+**Ubicación:** `backend/tariff-service/` · **Puerto:** 8006
 
-**Responsabilidad:** Gestión de tarifas eléctricas dinámicas por franja horaria.
+**Responsabilidad:** Extraer las tarifas que publica la comercializadora, guardarlas por franja horaria en PostgreSQL y consultarlas. Una tarea programada las actualiza cada lunes.
 
-**Endpoints (mockados):**
+**Stack:** FastAPI, SQLAlchemy, pdfplumber, LightGBM (estimación)
+
+**Endpoints** (prefijo `/api/v1/tariff`):
 ```
-GET /api/v1/tariffs                    → Tarifas actuales
-GET /api/v1/tariffs/{date}             → Tarifas para fecha específica
-POST /api/v1/tariffs/update            → Actualizar tarifas
+/active      → Tarifa vigente y franjas del día
+/historical  → Histórico, tendencias y comparación
+/ubicacion   → Ciudades, tarifa y calendario por ubicación
+/estimation  → Estimación de tarifas
+/extraction  → Extracción de tarifas
 ```
 
-**Futuro:** Integración real con CREG (Comisión de Regulación de Energía) o comercializador.
+**Especificación completa:** [`TARIFF-API.md`](TARIFF-API.md)
 
 ---
 
@@ -337,8 +330,8 @@ POST /api/v1/tariffs/update            → Actualizar tarifas
 
 #### 1. Ingesta de Datos en Tiempo Real
 ```
-IoT Device → Empresa Energética → Consumption API → Celery Task → MongoDB
-Procesamiento asincrónico, 202 Accepted inmediato
+IoT Device → Empresa Energética → Consumption API → MongoDB
+Una tarea programada sincroniza las lecturas cada hora
 ```
 
 #### 2. Visualización de Dashboards
@@ -471,10 +464,6 @@ services:
   mongodb:
     image: mongo:6
     ports: ["27017:27017"]
-    
-  redis:
-    image: redis:7
-    ports: ["6379:6379"]
     
   frontend:
     build: ./frontend

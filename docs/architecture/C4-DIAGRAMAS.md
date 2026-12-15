@@ -9,7 +9,7 @@
 | Diagrama | Ubicación | Descripción |
 |----------|-----------|-------------|
 | **System Context** | `images/c4-context.png` | Nivel 1: Usuario, Sistema, Actores externos |
-| **Container Architecture** | `images/c4-container.png` | Nivel 2: 12 contenedores principales |
+| **Container Architecture** | `images/c4-container.png` | Nivel 2: 11 contenedores principales |
 | **Consumption Service Components** | `images/c4-component-consumption.png` | Level 3: Detalles internos |
 | **Insights Service Components** | `images/c4-component-insights.png` | Level 3: Detalles internos |
 | **Vivienda API Components** | `images/c4-component-vivienda.png` | Level 3: Detalles internos |
@@ -47,7 +47,7 @@
 **Consumption Service (Python/FastAPI)**
 - Ingesta de datos IoT en tiempo real
 - Almacenamiento en MongoDB
-- Procesamiento asincrónico con Celery
+- Sincronización de lecturas cada hora con una tarea programada (CronJob)
 
 **Insights Service (Node.js/Express)**
 - Agregación y análisis de datos
@@ -64,13 +64,13 @@
 - Predicción por aparato individual
 - Recomendaciones de reemplazo
 
-**Prediction Service (Python/FastAPI + ML)** ⏳ Planeado
-- Modelo de Machine Learning
-- Predicción de consumo mensual
+**Prediction Service (Python/FastAPI + ML)**
+- Modelo de Machine Learning por grupo de consumo, ajustado por medidor
+- Predicción de consumo horario para los siguientes 7 días, con nivel de confianza
 - API REST para consultas
 
-**Tariff Service (Java/Spring Boot)** 🔄 Implementación actual mockeada
-- Recibe las tarifas del Comercializador externo
+**Tariff Service (Python/FastAPI)**
+- Extrae las tarifas que publica el Comercializador externo
 - Persiste las tarifas por hora en PostgreSQL
 
 **Optimization Service (Python/FastAPI)** 🆕 Sprint 8 (HAR-29)
@@ -84,7 +84,6 @@
 ### 🗄️ Infraestructura
 - **MongoDB** - Series de tiempo (consumption_readings, daily_summaries)
 - **PostgreSQL** - Datos transaccionales (users, households, appliances)
-- **Redis** - Cache + Celery task queue
 
 ---
 
@@ -98,7 +97,7 @@
 - **API Routes:** Endpoints REST (`/ingest`, `/api/v1/consumption/*`)
 - **Data Service:** Lógica de validación y transformación
 - **MongoDB Driver:** Acceso asincrónico a MongoDB con Motor
-- **Celery Tasks:** Procesamiento asincrónico de ingesta masiva
+- **Sync Service:** Sincronización horaria de lecturas
 
 ### 🟢 Insights Service - Componentes Internos
 
@@ -132,14 +131,16 @@
 - Llamadas a Prediction Service
 - PostgreSQL backend
 
-### 🟣 Prediction Service - Componentes Internos (Planeado)
+### 🟣 Prediction Service - Componentes Internos
 
 ![Prediction Service Components](images/c4-component-prediction.png)
 
 **Componentes:**
-- **Prediction Routes:** Endpoints `/predict/monthly`, `/predict/appliance`
-- **ML Model:** Modelo entrenado (TensorFlow/scikit-learn)
-- **Data Aggregator:** Obtiene datos históricos de Consumption Service
+- **Prediction Routes:** Endpoints `/api/v1/prediction/*`
+- **ML Model:** Modelo entrenado (PyTorch, empaquetado con MLflow)
+- **Data Aggregator:** Reúne la historia, invoca el modelo y guarda el resultado
+- **Consumption Client:** Cliente HTTP para Consumption Service
+- **Prediction Repository:** Guarda las predicciones en MongoDB
 
 ---
 
@@ -148,9 +149,10 @@
 ![Tariff Service Components](images/c4-component-tariff.png)
 
 **Componentes:**
-- **Tariff Controller:** Endpoints de tarifas
-- **Tariff Service:** Lógica de tarifas
-- **Tariff Repository:** Persistencia de tarifas por hora en PostgreSQL (Spring JPA)
+- **Tariff Routes:** Endpoints `/api/v1/tariff/*`
+- **Tariff Service:** Tarifas vigentes, históricas y estimación
+- **Extraction Service:** Descarga y lee los PDF de tarifas
+- **Tariff Repository:** Persistencia de tarifas por hora en PostgreSQL (SQLAlchemy)
 
 ### 🟤 Optimization Service - Componentes Internos
 
@@ -194,7 +196,7 @@ Contrato completo: [`OPTIMIZATION-SERVICE-API.md`](../OPTIMIZATION-SERVICE-API.m
 
 ## 🛠️ Regenerar los diagramas
 
-Los C4 se generan desde [`workspace.dsl`](workspace.dsl) con Structurizr (playground online o `structurizr/lite` en Docker) y se exportan a `images/`. Los de secuencia tienen su fuente Mermaid en `sequence-*.mmd`, junto a `images/`.
+Los C4 se generan desde [`workspace.dsl`](workspace.dsl) con Structurizr (playground online o `structurizr/structurizr` en Docker, comando `local`) y se exportan a `images/`. Los de secuencia tienen su fuente Mermaid en `sequence-*.mmd`, junto a `images/`.
 
 ---
 
@@ -206,9 +208,8 @@ Los C4 se generan desde [`workspace.dsl`](workspace.dsl) con Structurizr (playgr
 | 🟢 Verde | Servicios de análisis e insights |
 | 🟡 Amarillo | APIs de dominio |
 | 🟠 Naranja | APIs especializadas |
-| 🟣 Púrpura | Servicios de predicción (planeados) |
+| 🟣 Púrpura | Servicios de predicción |
 | 🗄️ Gris | Bases de datos |
-| 🔴 Rojo | Cache y queues |
 | 🔐 Naranja | Identidad y autenticación |
 
 ---
