@@ -54,7 +54,9 @@ Los 23 SP siguen por encima de la velocidad promedio (19). El bloque 1 es la pri
 
 ### Fuera del Release 3
 
-Cinco historias (26 SP) están marcadas en Jira como fuera de alcance y trabajo futuro. No se desarrollarán en este proyecto:
+Jira tiene desde el 15 de diciembre los estados FUERA DE ALCANCE (no se desarrollará en este proyecto) y APLAZADO (válida, pero se pospone para después de esta entrega). Sus puntos no cuentan como velocidad.
+
+Estas cinco historias (26 SP) no se desarrollarán en este proyecto. Están marcadas con etiquetas y todavía falta cambiarles el estado:
 
 | Historia | SP | Motivo |
 |----------|----|--------|
@@ -64,7 +66,13 @@ Cinco historias (26 SP) están marcadas en Jira como fuera de alcance y trabajo 
 | HAR-47 Exportación de datos | 3 | La exportación no figura entre las funcionalidades de la propuesta |
 | HAR-48 Comparativa con hogares similares | 8 | Necesita datos de otros hogares reales y su consentimiento |
 
-HAR-19 (3 SP), HAR-33 (8 SP) y HAR-39 (5 SP) siguen en el Product Backlog, sin sprint ni versión. No están marcadas como fuera de alcance.
+**Historias con alcance reducido.** Christian Rosero registró en Jira una versión reducida de estas tres historias, acordada con el PO; falta adjuntar la evidencia. Ninguna está en el Sprint 9 ni en el Release 3.
+
+| Historia | SP | Estado en Jira | Versión reducida |
+|----------|----|----------------|------------------|
+| HAR-19 Indicadores de confort | 3 | FUERA DE ALCANCE | Índice de confort simple, sin temperatura, días de confort bajo ni ponderaciones |
+| HAR-33 Plan horario óptimo | 8 | Tareas por hacer | Vista del plan diario, sin potencia simultánea ni optimización global |
+| HAR-39 Recordatorios proactivos | 5 | Tareas por hacer | Alerta dentro de la aplicación, sin notificaciones push, posponer ni historial |
 
 ---
 
