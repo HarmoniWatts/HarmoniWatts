@@ -8,6 +8,11 @@ export interface TerminoGlosario {
 }
 
 export const GLOSARIO = {
+  tarifaEstimada: {
+    titulo: 'Tarifa estimada',
+    texto:
+      'La comercializadora aún no ha publicado la tarifa de este mes. Mientras tanto mostramos una estimación calculada con los meses anteriores; cuando salga la oficial, la reemplaza.',
+  },
   tarifaActual: {
     titulo: 'Tarifa actual',
     texto:
@@ -115,7 +120,7 @@ export const GLOSARIO = {
   calendario: {
     titulo: 'Calendario de tarifas',
     texto:
-      'Tarifas publicadas mes a mes. Cada mes muestra el precio promedio del día y el rango mínimo–máximo en COP/kWh. Haz clic en un mes publicado para ver su detalle; los meses sin publicar aparecen punteados.',
+      'Tarifas publicadas mes a mes. Cada mes muestra el precio promedio del día y el rango mínimo–máximo en COP/kWh. Haz clic en un mes publicado para ver su detalle; los meses estimados o sin publicar aparecen punteados.',
   },
   numeroContrato: {
     titulo: 'Número de contrato',

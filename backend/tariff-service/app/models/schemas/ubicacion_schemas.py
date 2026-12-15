@@ -43,11 +43,13 @@ class TarifaUbicacionResponse(BaseModel):
     monomia: Optional[MonomiaInfo] = None
     precios: List[PrecioHora] = Field(default_factory=list, description="24 precios (hora 1..24)")
     componentes: List[ComponenteCU] = Field(default_factory=list)
+    es_estimado: bool = Field(False, description="True si el mes no está publicado y se usa la tarifa estimada")
 
 
 class MesCalendario(BaseModel):
     mes: int = Field(..., ge=1, le=12)
     publicado: bool
+    estimado: bool = Field(False, description="True si no está publicado pero hay tarifa estimada")
     numero_version: Optional[int] = None
     versiones: int = 0
     fecha_publicacion: Optional[date] = None

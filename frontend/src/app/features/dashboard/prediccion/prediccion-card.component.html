@@ -52,7 +52,7 @@
       @if (vista() === 'franja') {
         <p class="pc-note">
           @if (periodoTarifa(); as p) {
-            Franjas según la tarifa de {{ p }}.
+            Franjas según la tarifa {{ tarifa()?.es_estimado ? 'estimada ' : '' }}de {{ p }}.
           } @else {
             Sin tarifa publicada para tu ciudad: todo el consumo se muestra como franja media.
           }

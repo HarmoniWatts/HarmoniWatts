@@ -84,6 +84,9 @@
               {{ isToday() ? 'Tarifa actual' : 'Tarifa a las ' + referenceHour + ':00' }}: {{ summary.currentTariffSlot.label }} ·
               {{ summary.currentTariffSlot.energyPriceCopPerKwh | number: '1.0-0' }} COP/kWh
               <app-info-tip [termino]="g.tarifaActual" />
+              @if (tariffEstimated()) {
+                <span class="dash-tag-estimada">Tarifa estimada <app-info-tip [termino]="g.tarifaEstimada" /></span>
+              }
             </div>
           } @else if (summary) {
             <div class="dash-kpi-value dash-kpi-value-muted">—</div>

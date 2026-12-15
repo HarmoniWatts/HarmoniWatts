@@ -31,6 +31,8 @@ class UbicacionTarifaService:
         - El tipo de tarifa (A, B, C, D) lo decide TarifaSelector.
         - Si la comercializadora no publicó ese tipo / nivel para el mercado, se
           usa la alternativa más cercana y se informa en `seleccion.nota`.
+        - Si el mes aún no está publicado se usa su tarifa estimada, marcada con
+          `es_estimado`. La publicada siempre tiene prioridad.
     """
 
     COMERCIALIZADORA = 'ENERTOTAL'
@@ -70,8 +72,12 @@ class UbicacionTarifaService:
             return None
 
         periodo = self.repo.get_periodo_vigente(tarifa.id_tarifa, fecha_consulta)
+        es_estimado = False
         if periodo is None:
-            logger.warning(f"Sin período publicado para {tarifa.codigo_tarifa} en {fecha_consulta}")
+            periodo = self.repo.get_periodo_estimado(tarifa.id_tarifa, fecha_consulta)
+            es_estimado = periodo is not None
+        if periodo is None:
+            logger.warning(f"Sin período publicado ni estimado para {tarifa.codigo_tarifa} en {fecha_consulta}")
             return None
 
         precios, monomia = self._precios_24(periodo.id_periodo_tarifario)
@@ -89,6 +95,7 @@ class UbicacionTarifaService:
                 {'cod_componente': c.cod_componente, 'valor': float(c.valor)}
                 for c in componentes
             ],
+            'es_estimado': es_estimado,
         }
 
     # =====================================================
@@ -121,18 +128,20 @@ class UbicacionTarifaService:
         for mes in range(1, 13):
             del_mes = [p for p in periodos if p.mes == mes]
             publicado = next((p for p in del_mes if p.estado == 'PUBLICADA'), None)
-            if publicado is None:
+            periodo = publicado or self.repo.get_periodo_estimado(tarifa.id_tarifa, date(anio, mes, 1))
+            if periodo is None:
                 meses.append({'mes': mes, 'publicado': False, 'versiones': len(del_mes)})
                 continue
 
-            precios, monomia = self._precios_24(publicado.id_periodo_tarifario)
+            precios, monomia = self._precios_24(periodo.id_periodo_tarifario)
             valores = [p['precio'] for p in precios if p['precio'] is not None]
             meses.append({
                 'mes': mes,
-                'publicado': True,
-                'numero_version': publicado.numero_version,
+                'publicado': publicado is not None,
+                'estimado': publicado is None,
+                'numero_version': periodo.numero_version,
                 'versiones': len(del_mes),
-                'fecha_publicacion': publicado.fecha_publicacion,
+                'fecha_publicacion': periodo.fecha_publicacion,
                 'precio_min': min(valores) if valores else None,
                 'precio_max': max(valores) if valores else None,
                 'precio_promedio': round(sum(valores) / len(valores), 2) if valores else None,

@@ -64,7 +64,7 @@ def get_tarifa(
     if resultado is None:
         raise HTTPException(
             status_code=404,
-            detail="No hay tarifa publicada para esta ubicación en la fecha consultada",
+            detail="No hay tarifa publicada ni estimada para esta ubicación en la fecha consultada",
         )
     return resultado
 
@@ -72,7 +72,7 @@ def get_tarifa(
 @router.get(
     "/calendario",
     response_model=CalendarioTarifasResponse,
-    summary="Tarifas publicadas mes a mes en un año",
+    summary="Tarifas publicadas (o estimadas) mes a mes en un año",
 )
 def get_calendario(
     id_zona: int = Query(..., ge=1),

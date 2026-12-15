@@ -56,7 +56,7 @@ kind: CronJob
 metadata:
   name: actualizar-tarifas
 spec:
-  schedule: "0 6 * * 1"            # lunes a las 6:00
+  schedule: "0 6 1 * 1"            # lunes y día 1 de cada mes a las 6:00
   timeZone: America/Bogota
   concurrencyPolicy: Forbid
   startingDeadlineSeconds: 3600

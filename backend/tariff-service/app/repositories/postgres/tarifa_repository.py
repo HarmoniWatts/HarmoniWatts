@@ -607,7 +607,9 @@ class TarifaRepository:
                 periodo_existente.estado = 'SUPERADA'
                 self.db.commit()
                 
-                nueva_version = periodo_existente.numero_version + 1
+                nueva_version = self._siguiente_version(
+                    tarifa.id_tarifa, periodo_data['anio'], periodo_data['mes']
+                )
                 periodo_data['id_tarifa'] = tarifa.id_tarifa
                 periodo_data['numero_version'] = nueva_version
                 
@@ -625,18 +627,29 @@ class TarifaRepository:
                     f"v{nueva_version}"
                 )
             else:
-                # Primera versión
+                # Primera publicación del mes. Si había una estimación, la oficial la
+                # reemplaza y toma la versión siguiente: (tarifa, año, mes, versión) es único.
+                # El commit lo hace crear_periodo, junto con la inserción.
+                estimacion = self._get_periodo_estimado(
+                    tarifa.id_tarifa, periodo_data['anio'], periodo_data['mes']
+                )
+                if estimacion:
+                    estimacion.estado = 'SUPERADA'
+                
+                nueva_version = self._siguiente_version(
+                    tarifa.id_tarifa, periodo_data['anio'], periodo_data['mes']
+                )
                 periodo_data['id_tarifa'] = tarifa.id_tarifa
-                periodo_data['numero_version'] = 1
+                periodo_data['numero_version'] = nueva_version
                 
                 if 'id_configuracion_horaria' not in periodo_data and id_configuracion:
                     periodo_data['id_configuracion_horaria'] = id_configuracion
                 
                 periodo = self.crear_periodo(periodo_data)
                 resultado['periodo_creado'] = True
-                resultado['version'] = 1
+                resultado['version'] = nueva_version
                 
-                logger.info(f"Período creado: {periodo.anio}-{periodo.mes} v1")
+                logger.info(f"Período creado: {periodo.anio}-{periodo.mes} v{nueva_version}")
             
             # 6. Crear tarifa_valor (solo si hay franjas)
             if valores_nuevos and id_configuracion:
@@ -748,12 +761,9 @@ class TarifaRepository:
                 self.db.flush()
 
             # 5. Siguiente numero_version (considerando TODAS las versiones del mes)
-            max_v = (
-                self.db.query(func.max(PeriodoTarifario.numero_version))
-                .filter_by(id_tarifa=tarifa.id_tarifa, anio=periodo_data["anio"], mes=periodo_data["mes"])
-                .scalar()
-            ) or 0
-            nueva_version = max_v + 1
+            nueva_version = self._siguiente_version(
+                tarifa.id_tarifa, periodo_data["anio"], periodo_data["mes"]
+            )
 
             # 6. Forzar convención de estimación
             periodo_data = {
@@ -803,6 +813,15 @@ class TarifaRepository:
             self.db.rollback()
             logger.error("Error en upsert_periodo_estimado: %s", e)
             raise
+
+    def _siguiente_version(self, id_tarifa: int, anio: int, mes: int) -> int:
+        """Siguiente numero_version del mes, contando todas las versiones (también las estimadas)."""
+        maxima = (
+            self.db.query(func.max(PeriodoTarifario.numero_version))
+            .filter_by(id_tarifa=id_tarifa, anio=anio, mes=mes)
+            .scalar()
+        )
+        return (maxima or 0) + 1
 
     def _get_periodo_estimado(self, id_tarifa: int, anio: int, mes: int):
         """Devuelve el periodo_tarifario BORRADOR con convención ESTIMADA, o None."""
@@ -1195,6 +1214,7 @@ class TarifaRepository:
                 'fecha': date,
                 'precios': list[dict],   # 24 elementos (o lista vacía si MONOMIA)
                 'monomia': dict | None,  # Solo si existe monomia
+                'es_estimado': bool,     # True si el mes no está publicado y se usó la estimación
             }
         """
         # Respuesta base para casos sin datos
@@ -1203,10 +1223,15 @@ class TarifaRepository:
             'fecha': fecha,
             'precios': [],
             'monomia': None,
+            'es_estimado': False,
         }
         
-        # 1. Obtener tarifa vigente completa
+        # 1. Tarifa publicada del mes o, si aún no se publica, la estimada
+        es_estimado = False
         tarifa_data = self.get_tarifa_vigente_completa(id_cliente, fecha, cod_tipo_tarifa)
+        if not tarifa_data:
+            tarifa_data = self.get_tarifa_estimada_completa(id_cliente, fecha, cod_tipo_tarifa)
+            es_estimado = tarifa_data is not None
         if not tarifa_data:
             logger.warning(f"Sin tarifa vigente para cliente Id:{id_cliente}")
             return respuesta_vacia
@@ -1268,6 +1293,7 @@ class TarifaRepository:
             'fecha': fecha,
             'precios': precios,
             'monomia': monomia,
+            'es_estimado': es_estimado,
         }
     
     def get_precio_por_hora(
