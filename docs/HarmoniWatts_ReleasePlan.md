@@ -23,19 +23,19 @@ Los releases, sprints e historias se gestionan en Jira (proyecto HAR). El calend
 
 Alcance definido a partir del análisis de cierre de Christian Rosero (14 dic) y de las historias asignadas al sprint en Jira. Se trabaja en este orden:
 
-| Orden | Historia | SP | Qué falta para cerrarla |
+| Bloque | Historia | SP | Qué falta para cerrarla |
 |-------|----------|----|-------------------------|
 | 1 | HAR-34 Recomendaciones accionables | 5 | Botones Aceptar, Rechazar y Ajustar; agrupación por día y prioridad |
 | 1 | HAR-35 Aceptación de recomendaciones | 3 | Botones, confirmación visual e historial en la pantalla |
 | 1 | HAR-37 Programación en lote | 3 | Selección múltiple y resultado por recomendación |
 | 1 | HAR-41 Registro de decisiones | 5 | Confirmar que queda asociado al usuario y a la sesión |
 | 1 | HAR-36 Ajuste de recomendaciones | 5 | Recalcular el ahorro y validar el confort para la hora elegida; selector de hora |
+| 2 | HAR-18 Ahorro acumulado | 3 | Sumar el ahorro de las recomendaciones aceptadas e indicador en el dashboard |
+| 2 | HAR-30 Períodos críticos | 3 | Alerta, umbral relativo configurable y persistencia |
 | 2 | HAR-40 Balance costo-confort | 8 | Leer y guardar la preferencia; deslizador |
-| 3 | HAR-30 Períodos críticos | 3 | Alerta, umbral relativo configurable y persistencia |
-| 4 | HAR-18 Ahorro acumulado | 3 | Sumar el ahorro de las recomendaciones aceptadas e indicador en el dashboard |
 | | **Total** | **35** | |
 
-Los 35 SP superan la velocidad promedio (19). El bloque 1 (21 SP) es la prioridad; lo que no se termine vuelve al Product Backlog.
+Los 35 SP superan la velocidad promedio (19). El bloque 1 (21 SP) es la prioridad; del bloque 2 (14 SP), HAR-40 cede primero. Lo que no se termine vuelve al Product Backlog.
 
 **Solo si sobra capacidad y el PO acepta un alcance reducido** (18 SP, fuera del sprint):
 
