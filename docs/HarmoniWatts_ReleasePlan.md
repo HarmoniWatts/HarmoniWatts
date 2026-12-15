@@ -54,25 +54,27 @@ Los 23 SP siguen por encima de la velocidad promedio (19). El bloque 1 es la pri
 
 ### Fuera del Release 3
 
-Jira tiene desde el 15 de diciembre los estados FUERA DE ALCANCE (no se desarrollará en este proyecto) y APLAZADO (válida, pero se pospone para después de esta entrega). Sus puntos no cuentan como velocidad.
+Ocho historias (42 SP) no entran en el Release 3. El equipo les cambió el estado en Jira el 15 de diciembre. Los puntos de estos estados no cuentan como velocidad.
 
-Estas cinco historias (26 SP) no se desarrollarán en este proyecto. Están marcadas con etiquetas y todavía falta cambiarles el estado:
+**FUERA DE ALCANCE (21 SP):** no se desarrollarán en este proyecto.
 
 | Historia | SP | Motivo |
 |----------|----|--------|
+| HAR-19 Indicadores de confort | 3 | No se registran los datos de temperatura que pide. En Jira queda descrito un índice de confort simple como alternativa |
 | HAR-31 Recomendación de tarifa óptima | 5 | Exige un catálogo de ofertas de los comercializadores; la propuesta optimiza dentro de la tarifa vigente |
 | HAR-45 Reporte de ahorro real | 5 | Sin usuarios reales no hay ahorro real que medir; el estimado lo cubre HAR-18 |
 | HAR-46 Informe mensual consolidado | 5 | La propuesta no incluye informes descargables; el dashboard cubre la consulta |
 | HAR-47 Exportación de datos | 3 | La exportación no figura entre las funcionalidades de la propuesta |
+
+**APLAZADO (21 SP):** siguen siendo válidas, pero se posponen para después de esta entrega.
+
+| Historia | SP | Qué tener en cuenta al retomarla |
+|----------|----|----------------------------------|
+| HAR-33 Plan horario óptimo | 8 | Alcance reducido: vista del plan diario, sin potencia simultánea ni optimización global |
+| HAR-39 Recordatorios proactivos | 5 | Alcance reducido: alerta dentro de la aplicación, sin notificaciones push, posponer ni historial |
 | HAR-48 Comparativa con hogares similares | 8 | Necesita datos de otros hogares reales y su consentimiento |
 
-**Historias con alcance reducido.** Christian Rosero registró en Jira una versión reducida de estas tres historias, acordada con el PO; falta adjuntar la evidencia. Ninguna está en el Sprint 9 ni en el Release 3.
-
-| Historia | SP | Estado en Jira | Versión reducida |
-|----------|----|----------------|------------------|
-| HAR-19 Indicadores de confort | 3 | FUERA DE ALCANCE | Índice de confort simple, sin temperatura, días de confort bajo ni ponderaciones |
-| HAR-33 Plan horario óptimo | 8 | Tareas por hacer | Vista del plan diario, sin potencia simultánea ni optimización global |
-| HAR-39 Recordatorios proactivos | 5 | Tareas por hacer | Alerta dentro de la aplicación, sin notificaciones push, posponer ni historial |
+El alcance reducido de HAR-19, HAR-33 y HAR-39 está en los comentarios de Jira como acuerdo con el PO; falta adjuntar la evidencia.
 
 ---
 
