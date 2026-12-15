@@ -1,12 +1,56 @@
 # clients/tariff_client.py
+import time
+from datetime import date
 from urllib.parse import quote
 
 from app.config import settings
 
 
+CACHE_TTL_S = 30 * 60  # igual que insights-service
+_cache: dict[tuple, tuple[float, dict | None]] = {}
+
+
 class TariffClient:
     def __init__(self, http):
         self.http = http
+
+    async def get_tarifa_ubicacion(self, id_zona: int, cod_mercado: str, estrato: int, fecha: date) -> dict | None:
+        """{mes: 'YYYY-MM', precios: [24]} de la ubicación de la vivienda, o None si no hay.
+
+        Si el mes aún no está publicado usa el último publicado, como el resto de la aplicación.
+        """
+        clave = (id_zona, cod_mercado, estrato, fecha)
+        guardada = _cache.get(clave)
+        if guardada and time.monotonic() - guardada[0] < CACHE_TTL_S:
+            return guardada[1]
+        params = {"id_zona": id_zona, "cod_mercado": cod_mercado, "estrato": estrato}
+        tarifa = await self._tarifa(params, fecha) or await self._ultima_publicada(params, fecha.year)
+        if len(_cache) > 1000:
+            _cache.clear()
+        _cache[clave] = (time.monotonic(), tarifa)
+        return tarifa
+
+    async def _tarifa(self, params: dict, fecha: date) -> dict | None:
+        data = await self._get_o_none("tarifa", params | {"fecha": fecha.isoformat()})
+        precios = self.a_lista_horaria(data or {})
+        if None in precios:
+            return None
+        return {"mes": fecha.strftime("%Y-%m"), "precios": precios}
+
+    async def _ultima_publicada(self, params: dict, anio: int) -> dict | None:
+        for a in (anio, anio - 1):
+            cal = await self._get_o_none("calendario", params | {"anio": a}) or {}
+            meses = [m["mes"] for m in cal.get("meses", []) if m.get("publicado")]
+            if meses:
+                return await self._tarifa(params, date(a, max(meses), 1))
+        return None
+
+    async def _get_o_none(self, recurso: str, params: dict) -> dict | None:
+        r = await self.http.get(f"{settings.TARIFF_SERVICE_URL}/api/v1/tariff/ubicacion/{recurso}", params=params)
+        if r.status_code == 404:
+            return None
+        r.raise_for_status()
+        return r.json()
 
     async def get_precios_dia(
         self,

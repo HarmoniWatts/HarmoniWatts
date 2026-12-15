@@ -1,45 +1,54 @@
 # clients/prediction_client.py
 import logging
+import time
+from datetime import datetime
+from urllib.parse import quote
+
+import httpx
 
 from app.config import settings
 
 logger = logging.getLogger(__name__)
+
+CACHE_TTL_S = 10 * 60  # igual que insights-service
+_cache: dict[tuple, tuple[float, list[float] | None]] = {}
 
 
 class PredictionClient:
     def __init__(self, http):
         self.http = http
 
-    async def get_consumo_horario(
-        self,
-        no_contrato: str,
-        cod_retail: str,
-        horizonte: int,
-        id_cliente: int | None = None,
-    ) -> list[float]:
-        """
-        GET /api/v1/prediction/contrato/{no_contrato}/{cod_retail}
+    async def get_demanda_por_hora(self, no_contrato: str, cod_retail: str) -> list[float] | None:
+        """Consumo previsto del hogar (kWh), promedio por hora del día en el horizonte.
 
-        Devuelve el consumo estimado (kWh) de cada hora del horizonte. Si
-        prediction-service no puede predecir (404 por historia insuficiente,
-        503 modelo no cargado) devuelve [] y la optimización sigue solo con precios.
+        Nunca falla: sin predicción (poca historia, servicio caído) devuelve None y el
+        cálculo sigue solo con la tarifa.
         """
-        params = {"horizonte": horizonte, "persistir": False}
-        if id_cliente is not None:
-            params["id_cliente"] = id_cliente
-
-        r = await self.http.get(
-            f"{settings.PREDICTION_SERVICE_URL}/api/v1/prediction/contrato/{no_contrato}/{cod_retail}",
-            params=params,
-        )
-        if r.status_code in (404, 503):
-            logger.warning(
-                "Sin predicción para %s/%s (HTTP %s): se usan solo precios",
-                no_contrato, cod_retail, r.status_code,
+        clave = (no_contrato, cod_retail)
+        guardada = _cache.get(clave)
+        if guardada and time.monotonic() - guardada[0] < CACHE_TTL_S:
+            return guardada[1]
+        try:
+            r = await self.http.get(
+                f"{settings.PREDICTION_SERVICE_URL}/api/v1/prediction/contrato/"
+                f"{quote(no_contrato, safe='')}/{quote(cod_retail, safe='')}",
+                params={"horizonte": settings.HORIZONTE_HORAS, "persistir": False},
             )
-            return []
-        r.raise_for_status()
-        return [
-            float(p.get("consumo_estimado_kwh") or 0.0)
-            for p in r.json().get("predicciones", [])
-        ]
+            r.raise_for_status()
+            demanda = self.por_hora(r.json().get("predicciones", []))
+        except (httpx.HTTPError, ValueError, KeyError) as exc:
+            logger.warning("Sin predicción de consumo, se usan solo precios: %s", type(exc).__name__)
+            demanda = None
+        if len(_cache) > 1000:
+            _cache.clear()
+        _cache[clave] = (time.monotonic(), demanda)
+        return demanda
+
+    @staticmethod
+    def por_hora(predicciones: list[dict]) -> list[float] | None:
+        horas: list[list[float]] = [[] for _ in range(24)]
+        for p in predicciones:
+            horas[datetime.fromisoformat(p["timestamp"]).hour].append(float(p["consumo_estimado_kwh"]))
+        if not all(horas):
+            return None
+        return [sum(h) / len(h) for h in horas]

@@ -1,6 +1,5 @@
-from datetime import date
-
 from app.domain.models import Recomendacion
+from app.services.ventanas_service import ahora_local
 
 
 class RecomendacionesService:
@@ -10,14 +9,14 @@ class RecomendacionesService:
 
     async def generar(self, no_contrato: str, cod_retail: str):
         """
-        Convierte las ventanas accionables de hoy en recomendaciones. Reemplaza las
+        Convierte las ventanas de hoy en recomendaciones. Reemplaza las
         pendientes del día para no duplicarlas al recalcular.
         """
-        hoy = date.today()
+        hoy = ahora_local().date()
+        decididos = self.repo.electros_decididos(no_contrato, cod_retail, hoy)
         ventanas = [
             v for v in self.repo.listar_ventanas(no_contrato, cod_retail, fecha=hoy)
-            # recomendacion.id_vivienda es NOT NULL
-            if not v.confort_comprometido and v.id_vivienda is not None
+            if v.id_electro not in decididos
         ]
         self.repo.delete_recomendaciones_pendientes(no_contrato, cod_retail, hoy)
         recomendaciones = []
@@ -27,12 +26,12 @@ class RecomendacionesService:
                 cod_comercializadora=cod_retail,
                 id_vivienda=v.id_vivienda,
                 id_electro=v.id_electro,
-                fecha_propuesta=v.fecha_calculo or hoy,
+                fecha_propuesta=v.fecha_calculo,
                 hora_inicio_sugerida=v.hora_inicio,
                 hora_fin_sugerida=v.hora_fin,
                 ahorro_estimado_eur=v.ahorro_cop,
-                impacto_confort=1 if v.impacto_confort == "bajo" else 3,
-                prioridad=self._prioridad(v),
+                impacto_confort=1,
+                prioridad=min(v.posicion, 5),
             )
             self.repo.save(recomendacion)
             recomendaciones.append(recomendacion)
@@ -86,11 +85,3 @@ class RecomendacionesService:
             "prioridad": recomendacion.prioridad,
             "estado": recomendacion.estado,
         }
-
-    def _prioridad(self, ventana):
-        # 1 = alta, 2 = media, 3 = baja
-        if ventana.ahorro_pct > 30 and ventana.impacto_confort == "bajo":
-            return 1
-        elif ventana.ahorro_pct > 15:
-            return 2
-        return 3

@@ -4,3 +4,7 @@ class NotFoundError(Exception):
 
 class InvalidInputError(Exception):
     """Un dato de entrada no tiene el formato esperado."""
+
+
+class UnauthorizedError(Exception):
+    """Falta el token o no es válido."""

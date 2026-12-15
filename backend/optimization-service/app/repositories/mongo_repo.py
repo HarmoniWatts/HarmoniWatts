@@ -1,42 +1,30 @@
-from datetime import datetime
+import logging
+from datetime import datetime, timezone
 
 from motor.motor_asyncio import AsyncIOMotorClient
 
 from app.config import settings
 
+logger = logging.getLogger(__name__)
+
 
 class MongoRepo:
     def __init__(self):
-        self.client = AsyncIOMotorClient(settings.MONGO_URL)
+        self.client = AsyncIOMotorClient(settings.MONGO_URL, serverSelectionTimeoutMS=3000)
         self.db = self.client[settings.MONGO_DB]
 
-    async def log_ventanas(
-        self,
-        *,
-        no_contrato,
-        cod_comercializadora,
-        id_cliente=None,
-        serie_medidor=None,
-        id_vivienda=None,
-        fecha,
-        ventanas,
-        descartadas,
-        balance_usado,
-        modelo_usado,
-    ):
-        await self.db.ventanas_calculadas.insert_one({
-            "no_contrato": no_contrato,
-            "cod_comercializadora": cod_comercializadora,
-            "id_cliente": id_cliente,
-            "serie_medidor": serie_medidor,
-            "id_vivienda": id_vivienda,
-            "fecha_calculo": fecha,
-            "balance_usado": balance_usado,
-            "modelo_usado": modelo_usado,
-            "ventanas": ventanas,
-            "descartadas": descartadas,
-            "generado_en": datetime.utcnow(),
-        })
+    async def log_ranking(self, ranking: dict, vivienda: dict):
+        """Histórico del cálculo diario. Es auxiliar: si MongoDB falla solo queda en el log."""
+        try:
+            await self.db.ventanas_calculadas.insert_one({
+                **ranking,
+                "no_contrato": vivienda.get("numeroContrato"),
+                "cod_comercializadora": vivienda.get("codComercializadora"),
+                "fecha_calculo": ranking["generadoEn"][:10],
+                "generado_en": datetime.now(timezone.utc),
+            })
+        except Exception:
+            logger.exception("No se pudo guardar el histórico de ventanas en MongoDB")
 
     async def log_decision_detalle(self, payload: dict):
         await self.db.detalle_decisiones.insert_one(payload)

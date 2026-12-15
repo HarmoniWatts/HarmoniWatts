@@ -12,6 +12,8 @@ class EventPublisher:
         self.exchange_name = exchange or settings.RABBITMQ_EXCHANGE
 
     async def publish(self, routing_key: str, payload: dict):
+        if not self.url:
+            return
         # Mismo exchange topic que declara EventConsumer; el default exchange
         # enrutaría por nombre de cola y el mensaje se perdería.
         connection = await aio_pika.connect_robust(self.url)

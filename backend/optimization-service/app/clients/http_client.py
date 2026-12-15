@@ -1,6 +1,5 @@
 # clients/http_client.py
 import httpx
-from app.config import settings
 
 class HTTPClient:
     def __init__(self):

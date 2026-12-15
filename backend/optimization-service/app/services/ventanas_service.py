@@ -1,171 +1,180 @@
-from datetime import date, datetime, time
+from datetime import datetime
 from decimal import Decimal
+from zoneinfo import ZoneInfo
 
-from app.domain.models import VentanaOportunidad
 from app.config import settings
+from app.core.exceptions import NotFoundError
+from app.domain import ventanas as motor
+from app.domain.models import VentanaOportunidad
+
+
+def ahora_local() -> datetime:
+    return datetime.now(ZoneInfo(settings.TZ))
+
 
 class VentanasService:
-    def __init__(self, user, tariff, prediction, pg_repo, mongo_repo):
+    """Cruza el perfil de consumo, la tarifa, el confort y la predicción de una vivienda (HAR-29)."""
+
+    def __init__(self, user, tariff, prediction, pg_repo=None, mongo_repo=None):
         self.user = user
         self.tariff = tariff
         self.prediction = prediction
         self.pg_repo = pg_repo
         self.mongo_repo = mongo_repo
 
-    async def calcular(self, no_contrato: str, cod_retail: str):
-        # 1) Resolver contexto desde user-service
-        ctx = await self.user.resolver_contexto(no_contrato, cod_retail)
-        id_cliente = ctx["id_cliente"]
-        id_vivienda = ctx["id_vivienda"]
-        serie_medidor = ctx.get("serie_medidor")
-        electrodomesticos = ctx["electrodomesticos"]
+    async def ranking_usuario(self, id_vivienda: int, authorization: str) -> dict:
+        """Ranking calculado en el momento: refleja siempre la tarifa, la predicción y el confort vigentes."""
+        vivienda, bloques, electros = await self.user.contexto_usuario(id_vivienda, authorization)
+        return await self.ranking(vivienda, bloques, electros)
 
-        balance = await self.user.get_balance_ahorro_confort(no_contrato, cod_retail)
-        precios = await self.tariff.get_precios_dia(
-            no_contrato, cod_retail, date.today().isoformat(), ctx.get("cs_kwh_mes")
+    async def ranking(self, vivienda: dict, bloques: list[dict], electros: list[dict], ahora: datetime | None = None):
+        ahora = ahora or ahora_local()
+        base = {
+            "idVivienda": vivienda["id"],
+            "generadoEn": ahora.isoformat(timespec="seconds"),
+            "disponible": False,
+            "motivo": None,
+            "tarifa": None,
+            "prediccionUsada": False,
+            "horariosConfort": len(bloques),
+            "ahorroMensualCop": 0,
+            "oportunidades": [],
+            "descartados": [],
+        }
+        if not (vivienda.get("idZona") and vivienda.get("codMercado") and vivienda.get("estrato")):
+            return base | {"motivo": "SIN_UBICACION"}
+        tarifa = await self.tariff.get_tarifa_ubicacion(
+            vivienda["idZona"], vivienda["codMercado"], vivienda["estrato"], ahora.date()
         )
-        prediccion = await self.prediction.get_consumo_horario(
-            no_contrato, cod_retail, settings.HORIZONTE_HORAS, id_cliente
-        )
+        if tarifa is None:
+            return base | {"motivo": "SIN_TARIFA"}
+        demanda = None
+        if vivienda.get("numeroContrato") and vivienda.get("codComercializadora"):
+            demanda = await self.prediction.get_demanda_por_hora(
+                vivienda["numeroContrato"], vivienda["codComercializadora"]
+            )
 
-        ventanas, descartadas = [], []
-        for e in electrodomesticos:
-            id_electro = e.get("id", e.get("id_electro"))
-            if not (e.get("esDesplazable", e.get("es_desplazable", False))):
-                descartadas.append({"id_electro": id_electro, "motivo": "electrodomestico_fijo"})
+        precios = tarifa["precios"]
+        bloqueadas = motor.horas_bloqueadas(bloques)
+        oportunidades, descartados = [], []
+        for e in electros:
+            if not e.get("activo", True):
                 continue
-            v = await self._calcular_ventana(e, precios, prediccion, balance)
-            if v:
-                # enriquecer con clave de negocio
-                v.no_contrato = no_contrato
-                v.cod_comercializadora = cod_retail
-                v.id_cliente = id_cliente
-                v.serie_medidor = serie_medidor
-                v.id_vivienda = id_vivienda
-                ventanas.append(v)
+            res = self._calcular(e, precios, bloqueadas, demanda)
+            datos = {"idElectro": e["id"], "nombre": e["nombre"], "tipoCodigo": e.get("tipoCodigo")}
+            if res.motivo:
+                descartados.append(datos | {"motivo": res.motivo})
             else:
-                descartadas.append({"id_electro": id_electro, "motivo": "sin_ventana_compatible"})
-
-        # 2) PostgreSQL: vigentes del día (reemplaza)
-        self.pg_repo.delete_ventanas_del_dia(no_contrato, cod_retail, date.today())
-        for v in ventanas:
-            self.pg_repo.save(v)
-
-        # 3) MongoDB: histórico completo
-        await self.mongo_repo.log_ventanas(
-            no_contrato=no_contrato,
-            cod_comercializadora=cod_retail,
-            id_cliente=id_cliente,
-            serie_medidor=serie_medidor,
-            id_vivienda=id_vivienda,
-            fecha=date.today().isoformat(),
-            ventanas=[self._to_dict(v) for v in ventanas],
-            descartadas=descartadas,
-            balance_usado=balance,
-            modelo_usado="voraz_v1",
-        )
-        return ventanas
-
-    async def listar_ranking(
-        self,
-        no_contrato: str,
-        cod_retail: str,
-        id_electro: int | None,
-        limite: int,
-        incluir_no_accionables: bool,
-    ):
-        ventanas = self.pg_repo.listar_ventanas(no_contrato, cod_retail, id_electro)
-        if not incluir_no_accionables:
-            ventanas = [v for v in ventanas if not v.confort_comprometido]
-        return [
-            self._to_dict(v) | {"id_ventana": v.id_ventana}
-            for v in ventanas[:limite]
-        ]
-
-    async def _calcular_ventana(
-        self,
-        electrodomestico: dict,
-        precios: list[float | None],
-        prediccion: list[float],
-        balance: int,
-    ):
-        # precios: 24 valores (índice = hora del día), None si la hora no tiene precio.
-        # prediccion: consumo estimado en kWh por hora; puede venir vacía.
-        horas_con_precio = [h for h, p in enumerate(precios) if p is not None]
-        if not horas_con_precio:
-            return None
-
-        prediction_values = list(prediccion[: len(precios)])
-        prediction_values += [0.0] * (len(precios) - len(prediction_values))
-
-        habitual_hour = electrodomestico.get("horaHabitual", electrodomestico.get("horarioHabitual"))
-        habitual_index = self._parse_hour(habitual_hour)
-        best_index = min(horas_con_precio, key=lambda i: precios[i] * (1 + prediction_values[i]))
-
-        habitual_price = precios[habitual_index]
-        if habitual_price is None:
-            # Sin precio en la hora habitual no se puede estimar el ahorro.
-            return None
-        best_price = precios[best_index]
-        potencia_w = electrodomestico.get("potenciaW", electrodomestico.get("potencia_w")) or 1000
-        kwh = float(potencia_w) / 1000
-        ahorro = max(0.0, (habitual_price - best_price) * kwh)
-        ahorro_pct = ((habitual_price - best_price) / habitual_price * 100) if habitual_price else 0.0
-
-        max_shift = int(
-            electrodomestico.get("horasDesplazables", electrodomestico.get("horas_desplazables"))
-            or settings.HORAS_DESPLAZABLES_DEFAULT
-        )
-        confort_restricted = habitual_index == best_index or max_shift <= 0
-        balance_value = max(0, min(100, int(balance)))
-        ahorro_score = max(0.0, min(1.0, ahorro_pct / 100))
-        confort_score = 0.0 if confort_restricted else 1.0
-        puntuacion = ((100 - balance_value) / 100 * confort_score + balance_value / 100 * ahorro_score)
-
-        return VentanaOportunidad(
-            id_electro=electrodomestico.get("id", electrodomestico.get("id_electro")),
-            nombre_electro=electrodomestico.get("nombre"),
-            fecha_calculo=date.today(),
-            hora_inicio=time(best_index % 24),
-            hora_fin=time((best_index + 1) % 24),
-            dias_semana=[date.today().strftime("%A").lower()],
-            costo_uso_actual_cop=Decimal(str(round(habitual_price * kwh, 2))),
-            costo_ventana_cop=Decimal(str(round(best_price * kwh, 2))),
-            ahorro_cop=Decimal(str(round(ahorro, 2))),
-            ahorro_pct=Decimal(str(round(ahorro_pct, 2))),
-            kwh_estimado=Decimal(str(round(kwh, 4))),
-            impacto_confort="alto" if confort_restricted else "bajo",
-            confort_comprometido=confort_restricted,
-            motivo_confort="Sin desplazamiento compatible" if confort_restricted else None,
-            puntuacion=Decimal(str(round(puntuacion, 4))),
-            balance_usado=balance_value,
-            es_estimado=True,
-        )
+                oportunidades.append(datos | self._oportunidad(res, ahora))
+        oportunidades.sort(key=lambda o: (-o["ahorroMensualCop"], o["idElectro"]))
+        for i, o in enumerate(oportunidades, 1):
+            o["posicion"] = i
+        # Primero los que el usuario puede resolver (completar el horario o cambiar el confort)
+        orden = [motor.SIN_HORARIO, motor.CONFORT, motor.MEJOR_HORA, motor.USO_CONTINUO, motor.NO_OPTIMIZABLE]
+        descartados.sort(key=lambda d: orden.index(d["motivo"]))
+        return base | {
+            "disponible": True,
+            "tarifa": {
+                "mes": tarifa["mes"],
+                "vigente": tarifa["mes"] == ahora.strftime("%Y-%m"),
+                "precioMin": round(min(precios), 2),
+                "precioMax": round(max(precios), 2),
+            },
+            "prediccionUsada": demanda is not None,
+            "ahorroMensualCop": round(sum(o["ahorroMensualCop"] for o in oportunidades), 2),
+            "oportunidades": oportunidades,
+            "descartados": descartados,
+        }
 
     @staticmethod
-    def _parse_hour(value) -> int:
-        if isinstance(value, (int, float)):
-            return int(value) % 24
-        if isinstance(value, str):
-            try:
-                return int(value.strip().split(":")[0]) % 24
-            except (TypeError, ValueError):
-                return 0
-        if isinstance(value, time):
-            return value.hour
-        return 0
+    def _calcular(e: dict, precios, bloqueadas, demanda) -> motor.Resultado:
+        if not e.get("optimizable"):
+            return motor.Resultado(motivo=motor.NO_OPTIMIZABLE)
+        # 0 h = sin franjas ni potencia; 168 h = potencia sin franjas («siempre encendido»)
+        if not 0 < (e.get("horasSemana") or 0) < motor.HORAS_SEMANA:
+            return motor.Resultado(motivo=motor.SIN_HORARIO)
+        return motor.calcular(e["perfilSemanal"], precios, bloqueadas, demanda)
 
-    def _to_dict(self, v: VentanaOportunidad) -> dict:
+    @staticmethod
+    def _oportunidad(res: motor.Resultado, ahora: datetime) -> dict:
+        v, inicio = motor.proxima(res.ventanas, ahora)
         return {
-            "id_electro": v.id_electro,
-            "nombre_electro": v.nombre_electro,
-            "hora_inicio": v.hora_inicio.strftime("%H:%M"),
-            "hora_fin": v.hora_fin.strftime("%H:%M"),
-            "dias_semana": v.dias_semana,
-            "ahorro_cop": float(v.ahorro_cop),
-            "ahorro_pct": float(v.ahorro_pct),
-            "impacto_confort": v.impacto_confort,
-            "confort_comprometido": v.confort_comprometido,
-            "motivo_confort": v.motivo_confort,
-            "puntuacion": float(v.puntuacion),
+            "ahorroMensualCop": round(res.ahorro_mes, 2),
+            "ahorroPct": round(res.ahorro_mes / res.costo_mes * 100, 2) if res.costo_mes else 0,
+            "costoMensualCop": round(res.costo_mes, 2),
+            "proxima": {
+                "inicio": inicio.isoformat(),
+                "duracionHoras": v.duracion,
+                "horaActual": motor.hh(v.actual),
+                "horaInicio": motor.hh(v.sugerida),
+                "horaFin": motor.hh(v.sugerida + v.duracion),
+                "kwh": round(v.kwh, 4),
+                "costoActualCop": round(v.costo_actual, 2),
+                "costoCop": round(v.costo_sugerido, 2),
+                "ahorroCop": round(v.ahorro, 2),
+            },
+            "ventanas": motor.agrupar(res.ventanas),
         }
+
+    # ------------------------------------------------------------------
+    # Cálculo diario (batch, eventos y /recalcular): se guarda en PostgreSQL y MongoDB
+    # ------------------------------------------------------------------
+    async def calcular(self, no_contrato: str, cod_retail: str) -> list[VentanaOportunidad]:
+        for c in await self.user.listar_viviendas():
+            v = c["vivienda"]
+            if v.get("numeroContrato") == no_contrato and v.get("codComercializadora") == cod_retail:
+                return await self.calcular_vivienda(v, c["bloques"])
+        raise NotFoundError(f"No hay vivienda con ubicación tarifaria y contrato {no_contrato}/{cod_retail}")
+
+    async def calcular_vivienda(self, vivienda: dict, bloques: list[dict]) -> list[VentanaOportunidad]:
+        ahora = ahora_local()
+        electros = await self.user.estimacion_interna(vivienda["id"])
+        r = await self.ranking(vivienda, bloques, electros, ahora)
+        filas = [self._fila(o, vivienda, ahora) for o in r["oportunidades"]]
+        self.pg_repo.reemplazar_ventanas_del_dia(vivienda["id"], ahora.date(), filas)
+        await self.mongo_repo.log_ranking(r, vivienda)
+        return filas
+
+    @staticmethod
+    def _fila(o: dict, vivienda: dict, ahora: datetime) -> VentanaOportunidad:
+        p = o["proxima"]
+        return VentanaOportunidad(
+            no_contrato=vivienda.get("numeroContrato"),
+            cod_comercializadora=vivienda.get("codComercializadora"),
+            id_vivienda=vivienda["id"],
+            id_electro=o["idElectro"],
+            nombre_electro=o["nombre"],
+            fecha_calculo=ahora.date(),
+            hora_actual=datetime.strptime(p["horaActual"], "%H:%M").time(),
+            hora_inicio=datetime.strptime(p["horaInicio"], "%H:%M").time(),
+            hora_fin=datetime.strptime(p["horaFin"], "%H:%M").time(),
+            dias_semana=sorted({d for v in o["ventanas"] for d in v["dias"]}),
+            costo_uso_actual_cop=Decimal(str(p["costoActualCop"])),
+            costo_ventana_cop=Decimal(str(p["costoCop"])),
+            ahorro_cop=Decimal(str(p["ahorroCop"])),
+            ahorro_mensual_cop=Decimal(str(o["ahorroMensualCop"])),
+            ahorro_pct=Decimal(str(o["ahorroPct"])),
+            kwh_estimado=Decimal(str(p["kwh"])),
+            posicion=o["posicion"],
+            generado_en=ahora,
+        )
+
+    async def listar_ranking(self, no_contrato: str, cod_retail: str, id_electro: int | None, limite: int):
+        """Último cálculo diario guardado hoy."""
+        filas = self.pg_repo.listar_ventanas(no_contrato, cod_retail, id_electro, ahora_local().date())
+        return [
+            {
+                "id_ventana": v.id_ventana,
+                "posicion": v.posicion,
+                "id_electro": v.id_electro,
+                "nombre_electro": v.nombre_electro,
+                "hora_actual": v.hora_actual.strftime("%H:%M"),
+                "hora_inicio": v.hora_inicio.strftime("%H:%M"),
+                "hora_fin": v.hora_fin.strftime("%H:%M"),
+                "dias_semana": v.dias_semana,
+                "ahorro_cop": float(v.ahorro_cop),
+                "ahorro_mensual_cop": float(v.ahorro_mensual_cop),
+                "ahorro_pct": float(v.ahorro_pct),
+            }
+            for v in filas[:limite]
+        ]

@@ -29,6 +29,9 @@ class EventConsumer:
         self.connection = None
 
     async def start(self):
+        if not self.url:
+            logger.info("Sin RABBITMQ_URL: no se escuchan eventos")
+            return
         self.connection = await aio_pika.connect_robust(self.url)
         channel = await self.connection.channel()
         await channel.set_qos(prefetch_count=1)

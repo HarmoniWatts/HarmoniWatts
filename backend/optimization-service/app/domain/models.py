@@ -52,7 +52,7 @@ class Recomendacion(Base):
     fecha_propuesta = Column(Date, nullable=False)
     hora_inicio_sugerida = Column(Time, nullable=False)
     hora_fin_sugerida = Column(Time, nullable=False)
-    # Guarda COP: requiere DECIMAL(12,2) (ver BD/Scripts/optimization_service.sql, sección 7)
+    # Guarda COP: requiere DECIMAL(12,2) (sql/migrate-optimization.sql)
     ahorro_estimado_eur = Column(Numeric(12, 2))
     impacto_confort = Column(Integer)
     prioridad = Column(Integer)
@@ -81,33 +81,29 @@ class DecisionRecomendacion(Base):
 # Tablas nuevas (con clave de negocio)
 # ------------------------------------------------------------------
 class VentanaOportunidad(Base):
+    """Mejor hora de un electrodoméstico según el cálculo del día (HAR-29)."""
     __tablename__ = "ventana_oportunidad"
     id_ventana = Column(BigInteger, primary_key=True)
 
-    no_contrato = Column(String(50), nullable=False, index=True)
-    cod_comercializadora = Column(String(20), nullable=False, index=True)
-    id_cliente = Column(BigInteger, ForeignKey("cliente.id_cliente"), nullable=True)
-    serie_medidor = Column(String(50), nullable=True)
-    id_vivienda = Column(BigInteger, ForeignKey("vivienda.id_vivienda"), nullable=True)
+    no_contrato = Column(String(50), nullable=True, index=True)
+    cod_comercializadora = Column(String(20), nullable=True, index=True)
+    id_vivienda = Column(BigInteger, ForeignKey("vivienda.id_vivienda"), nullable=False)
 
     id_electro = Column(BigInteger, ForeignKey("electrodomestico.id_electro"), nullable=False)
     nombre_electro = Column(String(100))
     fecha_calculo = Column(Date, nullable=False)
+    posicion = Column(Integer, nullable=False)
+    hora_actual = Column(Time, nullable=False)
     hora_inicio = Column(Time, nullable=False)
     hora_fin = Column(Time, nullable=False)
-    dias_semana = Column(JSON, default=list)
+    dias_semana = Column(JSON, default=list)  # 1 = lunes … 7 = domingo
+    kwh_estimado = Column(Numeric(10, 4))
     costo_uso_actual_cop = Column(Numeric(12, 2))
     costo_ventana_cop = Column(Numeric(12, 2))
-    ahorro_cop = Column(Numeric(12, 2))
+    ahorro_cop = Column(Numeric(12, 2))  # por uso
+    ahorro_mensual_cop = Column(Numeric(12, 2))
     ahorro_pct = Column(Numeric(6, 2))
-    kwh_estimado = Column(Numeric(10, 4))
-    impacto_confort = Column(String(10))
-    confort_comprometido = Column(Boolean, default=False)
-    motivo_confort = Column(String(255))
-    puntuacion = Column(Numeric(8, 4))
-    balance_usado = Column(Integer)
-    es_estimado = Column(Boolean, default=False)
-    generado_en = Column(DateTime, default=datetime.utcnow)
+    generado_en = Column(DateTime(timezone=True))
 
 class PeriodoCritico(Base):
     __tablename__ = "periodo_critico"

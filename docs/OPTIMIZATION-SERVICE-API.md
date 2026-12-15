@@ -1,6 +1,6 @@
 # Contrato REST: `optimization-service`
 
-Este documento es el contrato de la API del `optimization-service` de HarmoniWatts, **tal como está implementada hoy** (rama `feature/HAR-29-optimization-service`). Cubre:
+Este documento es el contrato de la API del `optimization-service` de HarmoniWatts, **tal como está implementada hoy**. Cubre:
 
 - las ventanas de oportunidad (mejor hora para usar cada electrodoméstico desplazable);
 - los períodos críticos de precio del día;
@@ -20,8 +20,8 @@ Swagger está disponible en `/docs` y el esquema OpenAPI generado por FastAPI en
 | Base URL | `http://<host>:8008` (puerto de `uvicorn` en el `Dockerfile`) |
 | Prefijo de la API | `/api/v1/optimization` |
 | Formato | JSON (`application/json`) |
-| Autenticación | Ninguna en el servicio. La autenticación del usuario final se hace antes, en el gateway o en el frontend. |
-| Identificación del cliente | Siempre por contrato: `{no_contrato}/{cod_retail}`, donde `cod_retail` es el código de la comercializadora (`cod_comercializadora`). |
+| Autenticación | `/viviendas/{id}/oportunidades`: `Authorization: Bearer` del usuario. Todas las demás rutas: `X-Service-Token` (solo entre servicios; no se publican en el Ingress). Sin credencial válida responden `401`. |
+| Identificación del cliente | Por vivienda en la ruta del usuario. En las demás, por contrato: `{no_contrato}/{cod_retail}`, donde `cod_retail` es el código de la comercializadora (`cod_comercializadora`). |
 | Horas | `"HH:MM"` en hora local de Bogotá (`America/Bogota`). |
 | Fechas | `"YYYY-MM-DD"`. "Hoy" es la fecha del servidor. |
 | Moneda | COP. El campo `ahorro_estimado_eur` también está en **COP**: el nombre viene de la tabla `recomendacion` existente (ver §9). |
@@ -37,7 +37,7 @@ Swagger está disponible en `/docs` y el esquema OpenAPI generado por FastAPI en
 | `502` | `httpx.RequestError` | Un servicio externo no responde. Mensaje: `"Servicio externo no disponible: <host>"`. |
 | `500` | Cualquier otra | Error no controlado (por ejemplo, PostgreSQL caído). |
 
-> El `prediction-service` es una excepción: si responde `404` (historia insuficiente) o `503` (modelo no cargado), el cálculo sigue usando solo los precios.
+> El `prediction-service` es una excepción: ante cualquier fallo, el cálculo sigue usando solo los precios.
 
 ---
 
@@ -47,6 +47,7 @@ Todas las rutas llevan el prefijo `/api/v1/optimization`.
 
 | Método | Ruta | Propósito | Llama a otros servicios |
 |---|---|---|---|
+| GET | `/viviendas/{id}/oportunidades` | Ranking de la vivienda del usuario, calculado en el momento (§3.0). | Sí |
 | GET | `/oportunidades/{no_contrato}/{cod_retail}` | Ranking de ventanas de oportunidad guardadas. | No |
 | POST | `/oportunidades/{no_contrato}/{cod_retail}/recalcular` | Recalcula ventanas y recomendaciones del contrato. | Sí |
 | GET | `/periodos-criticos/{no_contrato}/{cod_retail}` | Franjas de precio crítico de hoy. | Sí |
@@ -64,75 +65,83 @@ Los endpoints que **no** llaman a otros servicios leen lo que dejó el último r
 
 ---
 
-## 3. Oportunidades (`/oportunidades`)
+## 3. Oportunidades
 
-Una **ventana de oportunidad** es la hora más barata del día para usar un electrodoméstico desplazable, comparada con su hora habitual.
+Una **ventana de oportunidad** es la hora a la que conviene mover un uso de un electrodoméstico optimizable para pagar menos.
+
+### 3.0. `GET /viviendas/{id}/oportunidades` (frontend)
+
+Se calcula en cada petición, así que refleja la tarifa, la predicción, los hábitos y los horarios de confort vigentes. Las únicas demoras son las cachés: 30 minutos para la tarifa y 10 para la predicción.
+
+Cómo se calcula, por cada electrodoméstico activo y optimizable:
+
+1. Se toma su perfil semanal de consumo (`electrodomesticos-api`, HAR-20) y se separa en usos seguidos. Por ejemplo, «lunes 19:00, 2 h».
+2. Para cada uso se prueban las 24 horas de inicio del mismo día. Se descarta la hora si el ciclo completo toca un bloque de confort (HAR-4) o se encima con otro uso del mismo aparato.
+3. Gana la hora de menor costo (kWh × precio). Entre horas de igual costo, la de menor demanda prevista del hogar; después, la más cercana a la habitual. La predicción nunca elige una hora más cara.
+4. El ahorro mensual es el semanal × 30,4375 / 7. El ranking va de mayor a menor ahorro mensual.
+
+Si el mes actual no tiene tarifa, se usa la del último publicado (`tarifa.vigente = false`). Si la predicción falla o viene vacía, se sigue solo con la tarifa (`prediccionUsada = false`). Si no se pueden leer los horarios de confort, responde `502`: no se recomienda sin conocerlos.
+
+```json
+{
+  "idVivienda": 14,
+  "generadoEn": "2026-12-15T12:47:58-05:00",
+  "disponible": true,
+  "motivo": null,
+  "tarifa": { "mes": "2026-11", "vigente": false, "precioMin": 845.27, "precioMax": 864.14 },
+  "prediccionUsada": true,
+  "horariosConfort": 1,
+  "ahorroMensualCop": 82.87,
+  "oportunidades": [
+    {
+      "posicion": 1, "idElectro": 8, "nombre": "Lavadora", "tipoCodigo": "LAVADORA",
+      "ahorroMensualCop": 82.87, "ahorroPct": 0.98, "costoMensualCop": 8454.3,
+      "proxima": {
+        "inicio": "2026-12-17T07:00:00-05:00", "duracionHoras": 2, "kwh": 0.75,
+        "horaActual": "18:00", "horaInicio": "07:00", "horaFin": "09:00",
+        "costoActualCop": 648.11, "costoCop": 641.75, "ahorroCop": 6.35
+      },
+      "ventanas": [
+        { "dias": [2, 4, 6], "horaActual": "18:00", "horaInicio": "07:00", "horaFin": "09:00", "duracionHoras": 2, "ahorroUsoCop": 6.35 }
+      ]
+    }
+  ],
+  "descartados": [{ "idElectro": 13, "nombre": "Calentador", "tipoCodigo": "TERMO_ELECTRICO", "motivo": "CONFORT" }]
+}
+```
+
+| `descartados[].motivo` | Significado |
+|---|---|
+| `SIN_HORARIO` | No tiene franjas de uso registradas. |
+| `CONFORT` | Hay horas más baratas, pero todas tocan un horario de confort. |
+| `MEJOR_HORA` | Ya se usa a la hora más barata, o el ahorro es menor de 1 COP al mes. |
+| `USO_CONTINUO` | Funciona 24 horas seguidas o más. |
+| `NO_OPTIMIZABLE` | El usuario no lo marcó como optimizable. |
+
+Con `disponible = false`, `motivo` es `SIN_UBICACION` (la vivienda no tiene ciudad) o `SIN_TARIFA`.
+
+| HTTP | Cuándo |
+|---|---|
+| `401` | Falta el token o no es válido. |
+| `404` | La vivienda no existe o es de otro usuario. |
+| `502` | Falla `vivienda-api`, `electrodomesticos-api` o `tariff-service`. |
 
 ### 3.1. `GET /oportunidades/{no_contrato}/{cod_retail}`
 
-Devuelve las ventanas guardadas del contrato, ordenadas por `puntuacion` de mayor a menor.
-
-| Parámetro | Dónde | Tipo | Obligatorio | Valor por defecto | Validación | Descripción |
-|---|---|---|---|---|---|---|
-| `no_contrato` | ruta | string | sí | — | — | Número de contrato. |
-| `cod_retail` | ruta | string | sí | — | — | Código de la comercializadora. |
-| `id_electro` | query | int | no | `null` | — | Filtra por electrodoméstico. |
-| `limite` | query | int | no | `10` | 1 ≤ x ≤ 50 | Máximo de ventanas devueltas. |
-| `incluir_no_accionables` | query | bool | no | `false` | — | Incluye las ventanas con `confort_comprometido = true`. |
-
-**Respuesta `200`**: lista de ventanas.
-
-```json
-[
-  {
-    "id_ventana": 101,
-    "id_electro": 7,
-    "nombre_electro": "Lavadora",
-    "hora_inicio": "02:00",
-    "hora_fin": "03:00",
-    "dias_semana": ["monday"],
-    "ahorro_cop": 185.4,
-    "ahorro_pct": 32.5,
-    "impacto_confort": "bajo",
-    "confort_comprometido": false,
-    "motivo_confort": null,
-    "puntuacion": 0.6625
-  }
-]
-```
-
-| Campo | Descripción |
-|---|---|
-| `hora_inicio`, `hora_fin` | Franja de una hora sugerida. |
-| `dias_semana` | Día del cálculo, en inglés y en minúsculas (ver §9). |
-| `ahorro_cop` | Ahorro por uso: `(precio_habitual − precio_ventana) × kWh`, en COP. Nunca es negativo. |
-| `ahorro_pct` | Ahorro relativo al precio de la hora habitual, en %. |
-| `impacto_confort` | `"bajo"` si se puede desplazar; `"alto"` si la mejor hora es la habitual o no hay horas desplazables. |
-| `confort_comprometido` | `true` cuando `impacto_confort = "alto"`. Estas ventanas no generan recomendaciones. |
-| `puntuacion` | Entre 0 y 1. Combina ahorro y confort según el balance ahorro/confort (hoy fijo en 50, ver §9). |
+Ranking guardado por el cálculo de hoy (§8.4), por `posicion`. Admite `id_electro` y `limite`. Cada elemento trae `id_ventana`, `posicion`, `id_electro`, `nombre_electro`, `hora_actual`, `hora_inicio`, `hora_fin`, `dias_semana` (1 = lunes), `ahorro_cop` (próximo uso), `ahorro_mensual_cop` y `ahorro_pct`.
 
 ### 3.2. `POST /oportunidades/{no_contrato}/{cod_retail}/recalcular`
 
-Recalcula las ventanas y las recomendaciones del contrato en el momento, sin esperar al batch diario. No lleva cuerpo.
-
-Pasos:
-
-1. Pide el contexto del contrato a `vivienda-api` (cliente, vivienda y consumo mensual) y sus electrodomésticos activos a `electrodomesticos-api`.
-2. Pide a `tariff-service` los 24 precios de hoy y a `prediction-service` el consumo horario estimado de las próximas `HORIZONTE_HORAS` (48).
-3. Calcula una ventana por electrodoméstico desplazable. Los fijos y los que no tienen una ventana compatible se registran como descartados en MongoDB.
-4. **Reemplaza** en PostgreSQL las ventanas de hoy del contrato y guarda el cálculo completo en MongoDB (`ventanas_calculadas`).
-5. **Reemplaza** las recomendaciones `pendiente` de hoy con las ventanas accionables. Las recomendaciones ya aceptadas o rechazadas se conservan.
-
-**Respuesta `200`**:
+Repite el cálculo diario del contrato: reemplaza sus ventanas de hoy y las recomendaciones `pendiente`. Un electrodoméstico cuya recomendación de hoy ya se aceptó o rechazó no vuelve a proponerse.
 
 ```json
-{ "no_contrato": "73894", "cod_retail": "ENERTOTAL", "ventanas": 3, "recomendaciones": 2 }
+{ "no_contrato": "C-1", "cod_retail": "ENERTOTAL", "ventanas": 3, "recomendaciones": 2 }
 ```
 
 | HTTP | Cuándo |
 |---|---|
-| `404` | El contrato no existe en `vivienda-api`, o `electrodomesticos-api` no encuentra la vivienda. |
-| `502` | `tariff-service` no tiene precios para el contrato (`404`), o falla un servicio externo. |
+| `404` | Ninguna vivienda con ubicación tarifaria tiene ese contrato. |
+| `502` | Falla un servicio externo. |
 
 ---
 
@@ -394,13 +403,17 @@ Historial de decisiones del contrato, de la más reciente a la más antigua.
 
 ### 8.1. Servicios que consume
 
-| Servicio | Endpoint | Autenticación | Si falla |
+| Servicio | Endpoint | Autenticación | `/viviendas/{id}/oportunidades`: `Authorization: Bearer` del usuario. Todas las demás rutas: `X-Service-Token` (solo entre servicios; no se publican en el Ingress). Sin credencial válida responden `401`. |
 |---|---|---|---|
+| `vivienda-api` | `GET /api/v1/viviendas` y `/{id}/confort` | Token del usuario | `502` |
+| `electrodomesticos-api` | `GET /api/v1/viviendas/{id}/electrodomesticos/estimacion` | Token del usuario | `502` |
+| `tariff-service` | `GET /api/v1/tariff/ubicacion/tarifa` y `/calendario` | Ninguna | `502` |
+| `vivienda-api` | `GET /api/v1/internal/viviendas` (cálculo diario) | `X-Service-Token` | Se reintenta al arrancar |
+| `electrodomesticos-api` | `GET /api/v1/internal/viviendas/{id}/electrodomesticos/estimacion` (cálculo diario) | `X-Service-Token` | Se omite esa vivienda |
 | `vivienda-api` | `GET /api/v1/internal/contratos/{noContrato}/{codComercializadora}` | `X-Service-Token` | `404` → `404`; otro error → `502` |
-| `vivienda-api` | `GET /api/v1/internal/contratos` (solo el batch) | `X-Service-Token` | Se cancela el batch |
 | `electrodomesticos-api` | `GET /api/v1/internal/contratos/{noContrato}/{codComercializadora}/electrodomesticos` | `X-Service-Token` | `404` → `404`; otro error → `502` |
 | `tariff-service` | `GET /api/v1/tariff/active/daily-bands/contrato/{no_contrato}/{cod_comercializadora}?fecha=&consumo_mensual_kwh=` | Ninguna | `502` |
-| `prediction-service` | `GET /api/v1/prediction/contrato/{no_contrato}/{cod_retail}?horizonte=48&persistir=false` | Ninguna | `404`/`503` → sigue sin predicción; otro error → `502` |
+| `prediction-service` | `GET /api/v1/prediction/contrato/{no_contrato}/{cod_retail}?horizonte=48&persistir=false` | Ninguna | Sigue sin predicción |
 
 Los endpoints `/api/v1/internal/**` de `vivienda-api` y `electrodomesticos-api` exigen la cabecera `X-Service-Token` con el valor de `HW_SERVICE_TOKEN`. Los tres servicios deben tener el **mismo** valor. Si falta o no coincide, esos servicios responden `401` y este servicio responde `502`.
 
@@ -444,17 +457,15 @@ Cuerpo:
 { "no_contrato": "73894", "cod_retail": "ENERTOTAL", "id_recomendacion": 15 }
 ```
 
-### 8.4. Batch diario
+### 8.4. Cálculo diario
 
-Todos los días a las `BATCH_HORA`:00 (05:00, zona `America/Bogota`), el servicio recalcula todos los contratos activos que devuelve `vivienda-api`, con el mismo proceso de §3.2. Si un contrato falla, los demás siguen.
+Todos los días a las `BATCH_HORA`:00 (05:00, `America/Bogota`) se calculan todas las viviendas con ciudad y estrato (`GET /api/v1/internal/viviendas`). Si una falla, las demás siguen.
+
+Al arrancar, si hoy no hay nada calculado, el cálculo se hace en ese momento, con reintentos cada minuto. Cubre los días en que el servidor estaba apagado a las 05:00.
 
 ### 8.5. Persistencia
 
-| Almacén | Tabla o colección | Quién la crea |
-|---|---|---|
-| PostgreSQL | `ventana_oportunidad`, `periodo_critico`, `clasificacion_carga`, `plan_horario` | El servicio, al arrancar (`create_all`). |
-| PostgreSQL | `recomendacion`, `decisionrecomendacion` | Scripts SQL. Requiere la migración [`migrations/001_recomendacion_contrato.sql`](../backend/optimization-service/migrations/001_recomendacion_contrato.sql). |
-| MongoDB | `ventanas_calculadas`, `detalle_decisiones` | Se crean al primer insert. |
+Todas las tablas las crea [`sql/migrate-optimization.sql`](../sql/migrate-optimization.sql), que el despliegue aplica solo. El histórico de cálculos va a la colección `ventanas_calculadas` de MongoDB; si MongoDB falla, el cálculo se guarda igual en PostgreSQL.
 
 ### 8.6. Variables de entorno principales
 
@@ -466,24 +477,20 @@ Todos los días a las `BATCH_HORA`:00 (05:00, zona `America/Bogota`), el servici
 | `TARIFF_SERVICE_URL` | `http://harmoniwatts-tariff-service:8006` | |
 | `PREDICTION_SERVICE_URL` | `http://harmoniwatts-prediction-service:8000` | |
 | `DATABASE_URL` o `POSTGRES_*` | `localhost:5432/harmoniwatts` | `DATABASE_URL` tiene prioridad. |
-| `MONGO_URL`, `MONGO_DB` | `mongodb://mongo:27017`, `harmoniwatts` | |
-| `RABBITMQ_URL`, `RABBITMQ_EXCHANGE` | `amqp://guest:guest@rabbitmq:5672/`, `harmoniwatts` | |
+| `MONGO_URL`, `MONGO_DB` | `mongodb://harmoniwatts-mongodb:27017`, `harmoniwatts` | |
+| `RABBITMQ_URL`, `RABBITMQ_EXCHANGE` | `""` (sin eventos), `harmoniwatts` | |
 | `HORIZONTE_HORAS` | `48` | Horas de predicción pedidas. |
 | `HORAS_DESPLAZABLES_DEFAULT` | `3` | Horas desplazables supuestas para los electrodomésticos desplazables. |
-| `BALANCE_AHORRO_CONFORT_DEFAULT` | `50` | Balance ahorro/confort (0 = confort, 100 = ahorro). |
 | `BATCH_HORA` | `5` | Hora del batch diario. |
+| `CORS_ORIGINS` | `http://localhost:4200` | Orígenes permitidos, separados por coma. |
 
 ---
 
 ## 9. Limitaciones conocidas
 
-1. **Sin `/health`:** el servicio no tiene endpoints de salud ni de readiness.
-2. **Oportunidades y plan sin filtro de fecha:** §3.1 y §7.1 usan las ventanas guardadas de todas las fechas, no solo las de hoy ni las del parámetro `fecha`. Además, §7.1 guarda una fila nueva en `plan_horario` en cada llamada, con `cod_comercializadora` vacío.
-3. **`ahorro_estimado_eur` está en COP:** el nombre viene de la tabla `recomendacion` existente.
-4. **`dias_semana` depende del sistema:** el día va en inglés (`"monday"`) y depende del *locale* del servidor.
-5. **La simulación es limitada:** §6.5 solo valida que la hora esté entre 0 y 23 y devuelve el ahorro original de la recomendación, sin recalcularlo para la nueva hora. Si la recomendación no existe, responde `200` en lugar de `404`.
-6. **Formatos de hora distintos:** las respuestas de las decisiones (§6.2–§6.4) devuelven `hora_ajustada` como `"HH:MM:SS"`, pero la lista de §7.2 la devuelve como `"HH:MM"`. Los períodos críticos (§4.1) devuelven las horas como enteros.
-7. **Los períodos críticos sobran con precios planos:** si casi todas las horas tienen el mismo precio, el percentil 80 marca casi todo el día como crítico.
-8. **Valores supuestos:** el balance ahorro/confort (50) y las horas desplazables (3) son fijos, porque ninguna API expone `PreferenciaConfort` ni las horas desplazables.
-9. **Sin control de estado en las decisiones:** una recomendación ya decidida puede volver a decidirse; la nueva decisión reemplaza a la anterior.
-10. **Contratos con `/`:** los servicios Spring rechazan por defecto `%2F` en la ruta, así que un contrato que contenga `/` no se puede resolver.
+1. **`ahorro_estimado_eur` está en COP:** el nombre viene de la tabla `recomendacion` existente.
+2. **La simulación es limitada:** §6.5 solo valida que la hora esté entre 0 y 23 y devuelve el ahorro original de la recomendación.
+3. **Los períodos críticos dependen del mes actual:** §4.1 responde `502` mientras la tarifa del mes no esté publicada, y con precios casi planos marca demasiadas horas.
+4. **Horas desplazables supuestas:** §5.1 devuelve 3 para todos los optimizables.
+5. **Sin control de estado en las decisiones:** una recomendación ya decidida puede volver a decidirse.
+6. **Predicción con huecos:** el modelo omite los medidores con más de 6 horas seguidas sin lecturas en las últimas 3 semanas. En ese caso `prediccionUsada` es `false`.

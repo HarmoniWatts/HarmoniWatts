@@ -13,11 +13,10 @@ async def listar(
     cod_retail: str,
     id_electro: int | None = Query(None),
     limite: int = Query(10, ge=1, le=50),
-    incluir_no_accionables: bool = Query(False),
     service=Depends(get_ventanas_service),
 ):
     return await service.listar_ranking(
-        no_contrato, cod_retail, id_electro, limite, incluir_no_accionables
+        no_contrato, cod_retail, id_electro, limite
     )
 
 

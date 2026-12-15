@@ -5,17 +5,20 @@ Resuelve el contexto de un contrato con los endpoints internos (entre servicios)
 - harmoniwatts-vivienda-api
     GET /api/v1/internal/contratos
     GET /api/v1/internal/contratos/{noContrato}/{codComercializadora}
+    GET /api/v1/internal/viviendas
 - harmoniwatts-electrodomesticos-api
     GET /api/v1/internal/contratos/{noContrato}/{codComercializadora}/electrodomesticos
+    GET /api/v1/internal/viviendas/{id}/electrodomesticos/estimacion
 
 Se autentican con la cabecera X-Service-Token (settings.HW_SERVICE_TOKEN), no con el
 JWT del usuario, así que también funcionan desde el batch y el consumidor de eventos.
 """
+import asyncio
 from urllib.parse import quote
 
 from app.clients.http_client import HTTPClient
 from app.config import settings
-from app.core.exceptions import NotFoundError
+from app.core.exceptions import NotFoundError, UnauthorizedError
 
 SERVICE_TOKEN_HEADER = "X-Service-Token"
 
@@ -75,6 +78,42 @@ class UserClient:
         """Contratos de clientes activos: [{idCliente, noContrato, codComercializadora, idVivienda}]."""
         return await self._get_json(f"{settings.VIVIENDA_API_URL}/api/v1/internal/contratos")
 
-    async def get_balance_ahorro_confort(self, no_contrato: str, cod_retail: str) -> int:
-        # Ninguna API expone hoy PreferenciaConfort: se usa el valor por defecto.
-        return settings.BALANCE_AHORRO_CONFORT_DEFAULT
+    # ------------------------------------------------------------------
+    # Contexto de una vivienda para las ventanas de oportunidad (HAR-29)
+    # ------------------------------------------------------------------
+    async def contexto_usuario(self, id_vivienda: int, authorization: str):
+        """(vivienda, bloques de confort, electrodomésticos) con el token del usuario.
+
+        Las APIs comprueban que la vivienda sea suya; si no lo es, NotFoundError.
+        """
+        headers = {"Authorization": authorization}
+
+        async def get(base: str, ruta: str):
+            r = await self.http.get(f"{base}/api/v1/viviendas{ruta}", headers=headers)
+            if r.status_code in (401, 403):
+                raise UnauthorizedError("Sesión inválida o vencida")
+            if r.status_code == 404:
+                raise NotFoundError("Vivienda no encontrada")
+            r.raise_for_status()
+            return r.json()
+
+        viviendas, confort, estimacion = await asyncio.gather(
+            get(settings.VIVIENDA_API_URL, ""),
+            get(settings.VIVIENDA_API_URL, f"/{id_vivienda}/confort"),
+            get(settings.ELECTRODOMESTICOS_API_URL, f"/{id_vivienda}/electrodomesticos/estimacion"),
+        )
+        vivienda = next((v for v in viviendas if v["id"] == id_vivienda), None)
+        if vivienda is None:
+            raise NotFoundError("Vivienda no encontrada")
+        return vivienda, confort["bloques"], estimacion["electrodomesticos"]
+
+    async def listar_viviendas(self) -> list[dict]:
+        """Viviendas con ubicación tarifaria: [{vivienda, bloques}] (cálculo diario)."""
+        return await self._get_json(f"{settings.VIVIENDA_API_URL}/api/v1/internal/viviendas")
+
+    async def estimacion_interna(self, id_vivienda: int) -> list[dict]:
+        r = await self._get_json(
+            f"{settings.ELECTRODOMESTICOS_API_URL}/api/v1/internal/viviendas/{id_vivienda}/electrodomesticos/estimacion",
+            not_found=f"No existe la vivienda {id_vivienda}",
+        )
+        return r["electrodomesticos"]

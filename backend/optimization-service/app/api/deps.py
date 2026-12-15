@@ -1,6 +1,10 @@
-from fastapi import Depends
+import secrets
+
+from fastapi import Depends, Header
 from sqlalchemy.orm import Session
 
+from app.config import settings
+from app.core.exceptions import UnauthorizedError
 from app.repositories.db import get_db
 from app.repositories.mongo_repo import MongoRepo
 from app.repositories.optimization_repo import OptimizationRepo
@@ -17,8 +21,31 @@ from app.services.decisiones_service import DecisionesService
 from app.events.publisher import EventPublisher
 
 
-def get_http_client() -> HTTPClient:
-    return HTTPClient()
+def token_usuario(authorization: str = Header("")) -> str:
+    """Cabecera Authorization del usuario: se reenvía a las APIs, que validan el JWT y la propiedad."""
+    if not authorization.startswith("Bearer "):
+        raise UnauthorizedError("Falta el token del usuario")
+    return authorization
+
+
+def token_servicio(x_service_token: str = Header("")) -> None:
+    """Rutas por contrato: solo para otros servicios, como /api/v1/internal/** de las APIs Java."""
+    esperado = settings.HW_SERVICE_TOKEN.strip()
+    if not esperado or not secrets.compare_digest(esperado.encode(), x_service_token.encode()):
+        raise UnauthorizedError("Token de servicio inválido o ausente")
+
+
+async def get_http_client():
+    http = HTTPClient()
+    try:
+        yield http
+    finally:
+        await http.close()
+
+
+def get_ranking_service(http: HTTPClient = Depends(get_http_client)) -> VentanasService:
+    """Sin base de datos: el ranking del usuario se calcula en el momento."""
+    return VentanasService(UserClient(http), TariffClient(http), PredictionClient(http))
 
 
 def get_mongo_repo() -> MongoRepo:

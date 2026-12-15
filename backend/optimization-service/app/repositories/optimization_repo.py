@@ -2,7 +2,6 @@ from datetime import date, datetime
 
 from app.domain.models import (
     VentanaOportunidad,
-    PeriodoCritico,
     Recomendacion,
     DecisionRecomendacion,
     ClasificacionCarga,
@@ -24,13 +23,17 @@ class OptimizationRepo:
             self.db.rollback()
             raise
 
-    def delete_ventanas_del_dia(self, no_contrato: str, cod_comercializadora: str, fecha: date):
+    def reemplazar_ventanas_del_dia(self, id_vivienda: int, fecha: date, ventanas: list[VentanaOportunidad]):
+        """En una sola transacción: si algo falla se conserva el cálculo anterior."""
         self.db.query(VentanaOportunidad).filter(
-            VentanaOportunidad.no_contrato == no_contrato,
-            VentanaOportunidad.cod_comercializadora == cod_comercializadora,
+            VentanaOportunidad.id_vivienda == id_vivienda,
             VentanaOportunidad.fecha_calculo == fecha,
         ).delete(synchronize_session=False)
+        self.db.add_all(ventanas)
         self._commit()
+
+    def hay_ventanas(self, fecha: date) -> bool:
+        return self.db.query(VentanaOportunidad.id_ventana).filter_by(fecha_calculo=fecha).first() is not None
 
     def save(self, entity):
         self.db.add(entity)
@@ -47,7 +50,7 @@ class OptimizationRepo:
             query = query.filter(VentanaOportunidad.id_electro == id_electro)
         if fecha is not None:
             query = query.filter(VentanaOportunidad.fecha_calculo == fecha)
-        return query.order_by(VentanaOportunidad.puntuacion.desc()).all()
+        return query.order_by(VentanaOportunidad.fecha_calculo.desc(), VentanaOportunidad.posicion).all()
 
     def delete_recomendaciones_pendientes(self, no_contrato: str, cod_comercializadora: str, fecha: date):
         # Solo las pendientes: las ya aceptadas/rechazadas conservan su decisión.
@@ -58,6 +61,18 @@ class OptimizationRepo:
             Recomendacion.estado == "pendiente",
         ).delete(synchronize_session=False)
         self._commit()
+
+    def electros_decididos(self, no_contrato: str, cod_comercializadora: str, fecha: date) -> set[int]:
+        """Electrodomésticos cuya recomendación del día ya se aceptó o descartó."""
+        return {
+            id_electro
+            for (id_electro,) in self.db.query(Recomendacion.id_electro).filter(
+                Recomendacion.no_contrato == no_contrato,
+                Recomendacion.cod_comercializadora == cod_comercializadora,
+                Recomendacion.fecha_propuesta == fecha,
+                Recomendacion.estado != "pendiente",
+            )
+        }
 
     # ------------------------------------------------------------------
     # Recomendaciones y decisiones
@@ -108,13 +123,16 @@ class OptimizationRepo:
             .all()
         )
 
-    def save_plan(self, no_contrato: str, fecha: str, plan: list):
-        entity = PlanHorario(
-            no_contrato=no_contrato,
-            cod_comercializadora="",
-            fecha_plan=date.fromisoformat(fecha),
-            plan_json=plan,
-        )
+    def save_plan(self, no_contrato: str, cod_comercializadora: str, fecha: date, plan: list):
+        # UNIQUE (contrato, fecha, version): se actualiza si ya existe.
+        clave = {
+            "no_contrato": no_contrato,
+            "cod_comercializadora": cod_comercializadora,
+            "fecha_plan": fecha,
+            "version": 1,
+        }
+        entity = self.db.query(PlanHorario).filter_by(**clave).one_or_none() or PlanHorario(**clave)
+        entity.plan_json = plan
         return self.save(entity)
 
     def save_clasificacion(
