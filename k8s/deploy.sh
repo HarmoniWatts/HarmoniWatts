@@ -75,6 +75,12 @@ if ! kubectl -n "$NS" get secret headlamp-oidc >/dev/null 2>&1; then
     --from-literal=client-secret="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
 fi
 
+# Token entre servicios (/api/v1/internal/**): se genera la primera vez y se conserva
+if ! kubectl -n "$NS" get secret service-token >/dev/null 2>&1; then
+  kubectl -n "$NS" create secret generic service-token \
+    --from-literal=token="$(head -c 32 /dev/urandom | od -An -tx1 | tr -d ' \n')"
+fi
+
 kubectl -n "$NS" create configmap postgres-init \
   --from-file=02-harmoniwatts-db.sh="$ROOT/docker/postgres/init-harmoniwatts-db.sh" \
   --dry-run=client -o yaml | kubectl apply --server-side --force-conflicts -f -
@@ -126,7 +132,7 @@ mkdir -p "$OVERLAY"
   echo "  - ../base"
   echo "images:"
   for svc in frontend harmoni-register vivienda-api electrodomesticos-api \
-             consumption-service insights-service tariff-service prediction-service; do
+             consumption-service insights-service tariff-service prediction-service optimization-service; do
     echo "  - name: harmoniwatts/${svc}"
     echo "    newName: ${IMAGE_REGISTRY}/harmoniwatts-${svc}"
     echo "    newTag: \"${IMAGE_TAG}\""
@@ -140,7 +146,7 @@ rm -rf "$OVERLAY"
 # si solo cambia el secreto (p. ej. al agregar GEMINI_API_KEY sin cambiar de imagen).
 # Se anota la huella del secreto en la plantilla: solo hay rollout cuando cambia.
 SECRETS_SUM="$(kubectl -n "$NS" get secret harmoniwatts-secrets -o jsonpath='{.data}' | sha256sum | cut -c1-16)"
-for d in electrodomesticos-api harmoni-register keycloak tariff-service vivienda-api; do
+for d in electrodomesticos-api harmoni-register keycloak optimization-service tariff-service vivienda-api; do
   kubectl -n "$NS" patch deployment "$d" --type merge -p \
     "{\"spec\":{\"template\":{\"metadata\":{\"annotations\":{\"harmoniwatts/secrets-checksum\":\"${SECRETS_SUM}\"}}}}}"
 done
@@ -152,7 +158,7 @@ kubectl -n "$NS" rollout status statefulset/mongodb --timeout=5m
 
 # Migraciones idempotentes de la base harmoniwatts. vivienda-api valida el esquema al
 # arrancar (igual que electrodomesticos-api): si falta una columna, el pod reinicia hasta que esto termine.
-for m in migrate-contrato-comercializadora.sql migrate-electrodomestico-horarios.sql migrate-preferencias-confort.sql; do
+for m in migrate-contrato-comercializadora.sql migrate-electrodomestico-horarios.sql migrate-preferencias-confort.sql migrate-optimization.sql; do
   if kubectl -n "$NS" exec -i postgres-0 -- sh -c        'psql -v ON_ERROR_STOP=1 -q -U "$POSTGRES_USER" -d harmoniwatts' < "$ROOT/sql/$m"; then
     echo "Migración aplicada: $m"
   else
@@ -161,7 +167,7 @@ for m in migrate-contrato-comercializadora.sql migrate-electrodomestico-horarios
 done
 failed=()
 for d in keycloak harmoni-register vivienda-api electrodomesticos-api consumption-service \
-         insights-service tariff-service prediction-service frontend headlamp; do
+         insights-service tariff-service prediction-service optimization-service frontend headlamp; do
   kubectl -n "$NS" rollout status "deployment/$d" --timeout=10m || failed+=("$d")
 done
 

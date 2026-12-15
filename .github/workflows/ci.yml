@@ -33,6 +33,7 @@ jobs:
       insights: ${{ steps.filter.outputs.insights }}
       register: ${{ steps.filter.outputs.register }}
       consumption: ${{ steps.filter.outputs.consumption }}
+      optimization: ${{ steps.filter.outputs.optimization }}
       vivienda: ${{ steps.filter.outputs.vivienda }}
       electrodomesticos: ${{ steps.filter.outputs.electrodomesticos }}
     steps:
@@ -56,6 +57,9 @@ jobs:
             consumption:
               - *ci
               - 'backend/consumption-service/**'
+            optimization:
+              - *ci
+              - 'backend/optimization-service/**'
             vivienda:
               - *ci
               - 'harmoniwatts-vivienda-api/**'
@@ -141,6 +145,27 @@ jobs:
       - name: Pruebas unitarias (pytest)
         run: pytest -q
 
+  optimization:
+    name: Optimization service (Python)
+    needs: changes
+    if: needs.changes.outputs.optimization == 'true'
+    runs-on: ubuntu-latest
+    defaults:
+      run:
+        working-directory: backend/optimization-service
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.13'
+          cache: pip
+          cache-dependency-path: backend/optimization-service/requirements*.txt
+      - run: pip install -r requirements-dev.txt
+      - name: Lint (ruff)
+        run: ruff check --output-format=github .
+      - name: Pruebas unitarias (pytest)
+        run: pytest -q
+
   java:
     name: ${{ matrix.name }}
     needs: changes
@@ -190,6 +215,7 @@ jobs:
           - { filter: insights, context: backend/insights-service }
           - { filter: register, context: harmoni-register }
           - { filter: consumption, context: backend/consumption-service }
+          - { filter: optimization, context: backend/optimization-service }
           - { filter: vivienda, context: harmoniwatts-vivienda-api }
           - { filter: electrodomesticos, context: harmoniwatts-electrodomesticos-api }
     runs-on: ubuntu-latest
@@ -242,7 +268,7 @@ jobs:
   ci-ok:
     name: CI OK
     if: always()
-    needs: [changes, frontend, node-services, consumption, java, docker, secrets]
+    needs: [changes, frontend, node-services, consumption, optimization, java, docker, secrets]
     runs-on: ubuntu-latest
     steps:
       - name: Verificar resultado de los jobs

@@ -11,6 +11,7 @@ import com.harmoniwatts.electro.web.dto.ElectrodomesticoDtos.EstimacionViviendaR
 import java.util.ArrayList;
 import java.util.Comparator;
 import java.util.List;
+import java.util.Optional;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -35,8 +36,21 @@ public class EstimacionConsumoService {
         .findByIdAndKeycloakUserId(idVivienda, keycloakSub)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND, "Vivienda no encontrada"));
 
-    List<Electrodomestico> rows = electroRepository.findAllForViviendaAndOwner(idVivienda, keycloakSub);
+    return estimar(idVivienda, electroRepository.findAllForViviendaAndOwner(idVivienda, keycloakSub));
+  }
 
+  /**
+   * Sin filtro de propietario: solo se expone en /api/v1/internal/**, protegido con token de
+   * servicio. Vacío si la vivienda no existe.
+   */
+  @Transactional(readOnly = true)
+  public Optional<EstimacionViviendaResponse> estimarInterno(long idVivienda) {
+    return viviendaRepository
+        .findById(idVivienda)
+        .map(v -> estimar(idVivienda, electroRepository.findAllForVivienda(idVivienda)));
+  }
+
+  private static EstimacionViviendaResponse estimar(long idVivienda, List<Electrodomestico> rows) {
     record Calc(Electrodomestico e, Resultado r) {}
     List<Calc> calcs = new ArrayList<>();
     for (Electrodomestico e : rows) {

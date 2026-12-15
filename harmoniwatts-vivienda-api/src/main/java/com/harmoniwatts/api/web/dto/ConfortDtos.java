@@ -2,6 +2,7 @@ package com.harmoniwatts.api.web.dto;
 
 import com.fasterxml.jackson.annotation.JsonFormat;
 import com.harmoniwatts.api.domain.BloqueConfort;
+import com.harmoniwatts.api.domain.Vivienda;
 import jakarta.validation.Valid;
 import jakarta.validation.constraints.Max;
 import jakarta.validation.constraints.Min;
@@ -26,4 +27,27 @@ public final class ConfortDtos {
   public record ConfortRequest(@NotNull @Size(max = 50) List<@NotNull @Valid BloqueDto> bloques) {}
 
   public record ConfortResponse(List<BloqueDto> bloques) {}
+
+  /** Lo mínimo de la vivienda para calcular ventanas: sin dirección ni propietario. */
+  public record ViviendaTarifariaDto(
+      Long id,
+      Integer estrato,
+      Short idZona,
+      String codMercado,
+      String numeroContrato,
+      String codComercializadora) {
+
+    public static ViviendaTarifariaDto from(Vivienda v) {
+      return new ViviendaTarifariaDto(
+          v.getId(),
+          v.getEstrato(),
+          v.getIdZona(),
+          v.getCodMercado(),
+          v.getNumeroContrato(),
+          v.getCodComercializadora());
+    }
+  }
+
+  /** Entrada del listado interno para optimization-service (HAR-29). */
+  public record ViviendaConfortResponse(ViviendaTarifariaDto vivienda, List<BloqueDto> bloques) {}
 }

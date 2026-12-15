@@ -1,0 +1,521 @@
+{
+  "info": {
+    "_postman_id": "a767f194-1f1d-4fde-9785-86b37de7132b",
+    "name": "HarmoniWatts - Optimization Service",
+    "description": "Colección para probar los endpoints del optimization-service. Configure baseUrl, noContrato, codRetail e idRecomendacion en las variables de colección. El servicio no exige autenticación.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
+    "_exporter_id": "49208899"
+  },
+  "item": [
+    {
+      "name": "Oportunidades",
+      "item": [
+        {
+          "name": "Listar oportunidades",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/oportunidades/:no_contrato/:cod_comercializadora?limite=10&incluir_no_accionables=false",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "oportunidades",
+                ":no_contrato",
+                ":cod_comercializadora"
+              ],
+              "query": [
+                {
+                  "key": "limite",
+                  "value": "10"
+                },
+                {
+                  "key": "incluir_no_accionables",
+                  "value": "false"
+                },
+                {
+                  "key": "id_electro",
+                  "value": "{{idElectro}}",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "no_contrato",
+                  "value": "{{noContrato}}"
+                },
+                {
+                  "key": "cod_comercializadora",
+                  "value": "{{codRetail}}"
+                }
+              ]
+            },
+            "description": "Ranking de ventanas. limite acepta valores entre 1 y 50; id_electro es opcional."
+          },
+          "response": []
+        },
+        {
+          "name": "Recalcular oportunidades y recomendaciones",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/oportunidades/:no_contrato/:cod_comercializadora/recalcular",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "oportunidades",
+                ":no_contrato",
+                ":cod_comercializadora",
+                "recalcular"
+              ],
+              "variable": [
+                {
+                  "key": "no_contrato",
+                  "value": "{{noContrato}}"
+                },
+                {
+                  "key": "cod_comercializadora",
+                  "value": "{{codRetail}}"
+                }
+              ]
+            },
+            "description": "Recalcula ya las ventanas y las recomendaciones del contrato, sin esperar al batch diario. No requiere cuerpo."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Períodos críticos",
+      "item": [
+        {
+          "name": "Listar períodos críticos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/periodos-criticos/:no_contrato/:cod_comercializadora",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "periodos-criticos",
+                ":no_contrato",
+                ":cod_comercializadora"
+              ],
+              "variable": [
+                {
+                  "key": "no_contrato",
+                  "value": "{{noContrato}}"
+                },
+                {
+                  "key": "cod_comercializadora",
+                  "value": "{{codRetail}}"
+                }
+              ]
+            },
+            "description": "Lista las franjas horarias de precio crítico."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Cargas flexibles",
+      "item": [
+        {
+          "name": "Listar cargas flexibles",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/cargas-flexibles/:no_contrato/:cod_comercializadora",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "cargas-flexibles",
+                ":no_contrato",
+                ":cod_comercializadora"
+              ],
+              "variable": [
+                {
+                  "key": "no_contrato",
+                  "value": "{{noContrato}}"
+                },
+                {
+                  "key": "cod_comercializadora",
+                  "value": "{{codRetail}}"
+                }
+              ]
+            },
+            "description": "Lista los electrodomésticos y su clasificación."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Recomendaciones",
+      "item": [
+        {
+          "name": "Listar recomendaciones",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/recomendaciones/:no_contrato/:cod_comercializadora",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recomendaciones",
+                ":no_contrato",
+                ":cod_comercializadora"
+              ],
+              "variable": [
+                {
+                  "key": "no_contrato",
+                  "value": "{{noContrato}}"
+                },
+                {
+                  "key": "cod_comercializadora",
+                  "value": "{{codRetail}}"
+                }
+              ]
+            }
+          },
+          "response": []
+        },
+        {
+          "name": "Aceptar recomendación",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/recomendaciones/:no_contrato/:cod_comercializadora/:idRecomendacion/aceptar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recomendaciones",
+                ":no_contrato",
+                ":cod_comercializadora",
+                ":idRecomendacion",
+                "aceptar"
+              ],
+              "variable": [
+                {
+                  "key": "no_contrato",
+                  "value": "{{noContrato}}"
+                },
+                {
+                  "key": "cod_comercializadora",
+                  "value": "{{codRetail}}"
+                },
+                {
+                  "key": "idRecomendacion",
+                  "value": "{{idRecomendacion}}"
+                }
+              ]
+            },
+            "description": "No requiere cuerpo."
+          },
+          "response": []
+        },
+        {
+          "name": "Rechazar recomendación",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/recomendaciones/:no_contrato/:cod_comercializadora/:idRecomendacion/rechazar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recomendaciones",
+                ":no_contrato",
+                ":cod_comercializadora",
+                ":idRecomendacion",
+                "rechazar"
+              ],
+              "query": [
+                {
+                  "key": "motivo",
+                  "value": "No es conveniente en este horario",
+                  "disabled": true
+                }
+              ],
+              "variable": [
+                {
+                  "key": "no_contrato",
+                  "value": "{{noContrato}}"
+                },
+                {
+                  "key": "cod_comercializadora",
+                  "value": "{{codRetail}}"
+                },
+                {
+                  "key": "idRecomendacion",
+                  "value": "{{idRecomendacion}}"
+                }
+              ]
+            },
+            "description": "motivo es opcional y se envía como parámetro de consulta."
+          },
+          "response": []
+        },
+        {
+          "name": "Ajustar recomendación",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/recomendaciones/:no_contrato/:cod_comercializadora/:idRecomendacion/ajustar?hora={{hora}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recomendaciones",
+                ":no_contrato",
+                ":cod_comercializadora",
+                ":idRecomendacion",
+                "ajustar"
+              ],
+              "query": [
+                {
+                  "key": "hora",
+                  "value": "{{hora}}"
+                }
+              ],
+              "variable": [
+                {
+                  "key": "no_contrato",
+                  "value": "{{noContrato}}"
+                },
+                {
+                  "key": "cod_comercializadora",
+                  "value": "{{codRetail}}"
+                },
+                {
+                  "key": "idRecomendacion",
+                  "value": "{{idRecomendacion}}"
+                }
+              ]
+            },
+            "description": "hora requerida en formato HH:MM."
+          },
+          "response": []
+        },
+        {
+          "name": "Simular hora de recomendación",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/recomendaciones/:no_contrato/:cod_comercializadora/:idRecomendacion/simulacion?hora={{hora}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recomendaciones",
+                ":no_contrato",
+                ":cod_comercializadora",
+                ":idRecomendacion",
+                "simulacion"
+              ],
+              "query": [
+                {
+                  "key": "hora",
+                  "value": "{{hora}}"
+                }
+              ],
+              "variable": [
+                {
+                  "key": "no_contrato",
+                  "value": "{{noContrato}}"
+                },
+                {
+                  "key": "cod_comercializadora",
+                  "value": "{{codRetail}}"
+                },
+                {
+                  "key": "idRecomendacion",
+                  "value": "{{idRecomendacion}}"
+                }
+              ]
+            },
+            "description": "hora requerida en formato HH:MM."
+          },
+          "response": []
+        },
+        {
+          "name": "Aceptar recomendaciones en lote",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/recomendaciones/:no_contrato/:cod_comercializadora/lote/aceptar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recomendaciones",
+                ":no_contrato",
+                ":cod_comercializadora",
+                "lote",
+                "aceptar"
+              ],
+              "variable": [
+                {
+                  "key": "no_contrato",
+                  "value": "{{noContrato}}"
+                },
+                {
+                  "key": "cod_comercializadora",
+                  "value": "{{codRetail}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[1, 2]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "El cuerpo es un arreglo JSON con IDs de recomendación."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Plan horario",
+      "item": [
+        {
+          "name": "Obtener plan por fecha",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/plan/:no_contrato/:cod_comercializadora?fecha={{fecha}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "plan",
+                ":no_contrato",
+                ":cod_comercializadora"
+              ],
+              "query": [
+                {
+                  "key": "fecha",
+                  "value": "{{fecha}}"
+                }
+              ],
+              "variable": [
+                {
+                  "key": "no_contrato",
+                  "value": "{{noContrato}}"
+                },
+                {
+                  "key": "cod_comercializadora",
+                  "value": "{{codRetail}}"
+                }
+              ]
+            },
+            "description": "fecha requerida en formato YYYY-MM-DD."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Decisiones",
+      "item": [
+        {
+          "name": "Listar decisiones",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/decisiones/:no_contrato/:cod_comercializadora",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "decisiones",
+                ":no_contrato",
+                ":cod_comercializadora"
+              ],
+              "variable": [
+                {
+                  "key": "no_contrato",
+                  "value": "{{noContrato}}"
+                },
+                {
+                  "key": "cod_comercializadora",
+                  "value": "{{codRetail}}"
+                }
+              ]
+            }
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:8008/api/v1/optimization",
+      "type": "string"
+    },
+    {
+      "key": "noContrato",
+      "value": "73894",
+      "type": "string"
+    },
+    {
+      "key": "codRetail",
+      "value": "ENERTOTAL",
+      "type": "string"
+    },
+    {
+      "key": "idRecomendacion",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "idElectro",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "fecha",
+      "value": "2026-12-14",
+      "type": "string"
+    },
+    {
+      "key": "hora",
+      "value": "02:00",
+      "type": "string"
+    }
+  ],
+  "auth": {
+    "type": "noauth"
+  }
+}

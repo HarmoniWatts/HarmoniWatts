@@ -6,6 +6,8 @@ import com.harmoniwatts.api.repo.ViviendaRepository;
 import com.harmoniwatts.api.web.dto.ConfortDtos.BloqueDto;
 import com.harmoniwatts.api.web.dto.ConfortDtos.ConfortRequest;
 import com.harmoniwatts.api.web.dto.ConfortDtos.ConfortResponse;
+import com.harmoniwatts.api.web.dto.ConfortDtos.ViviendaConfortResponse;
+import com.harmoniwatts.api.web.dto.ConfortDtos.ViviendaTarifariaDto;
 import java.time.LocalTime;
 import java.util.ArrayList;
 import java.util.LinkedHashMap;
@@ -35,6 +37,22 @@ public class ConfortService {
   public ConfortResponse get(String keycloakSub, long idVivienda) {
     exigirVivienda(keycloakSub, idVivienda);
     return respuesta(bloques.findByIdViviendaOrderByHoraInicioAscDiaSemanaAsc(idVivienda));
+  }
+
+  /** Viviendas con tarifa conocida y sus bloques, para el cálculo diario de ventanas (HAR-29). */
+  @Transactional(readOnly = true)
+  public List<ViviendaConfortResponse> listarParaOptimizacion() {
+    return viviendas
+        .findByIdZonaIsNotNullAndCodMercadoIsNotNullAndEstratoIsNotNullOrderByIdAsc()
+        .stream()
+        .map(
+            v ->
+                new ViviendaConfortResponse(
+                    ViviendaTarifariaDto.from(v),
+                    respuesta(
+                            bloques.findByIdViviendaOrderByHoraInicioAscDiaSemanaAsc(v.getId()))
+                        .bloques()))
+        .toList();
   }
 
   /** Guarda todo o nada: si dos bloques se cruzan no cambia lo que ya estaba guardado. */

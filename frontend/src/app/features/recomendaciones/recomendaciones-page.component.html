@@ -1,0 +1,119 @@
+<div class="rc-page">
+  <header class="rc-head">
+    <div>
+      <h1 class="rc-title">Recomendaciones</h1>
+      <p class="rc-sub">
+        La mejor hora para usar cada electrodoméstico según tu tarifa, tus hábitos y tus
+        <a routerLink="/cuenta/confort" class="rc-link">horarios de confort</a>. Primero, lo que más te ahorra.
+      </p>
+    </div>
+    <button type="button" class="rc-btn" (click)="cargar()" [disabled]="loading() || !ctx.selected()">Actualizar</button>
+  </header>
+
+  <div class="rc-vivienda"><app-vivienda-selector /></div>
+
+  @if (ctx.error()) {
+    <p class="rc-msg rc-msg--error" role="alert">
+      {{ ctx.error() }} <button type="button" class="rc-link" (click)="reintentarViviendas()">Reintentar</button>
+    </p>
+  }
+  @if (error()) {
+    <p class="rc-msg rc-msg--error" role="alert">
+      {{ error() }} <button type="button" class="rc-link" (click)="cargar()">Reintentar</button>
+    </p>
+  }
+  @if (loading()) {
+    <p class="rc-muted" role="status">Calculando las mejores horas…</p>
+  }
+
+  @if (ranking(); as r) {
+    @if (!r.disponible) {
+      <section class="rc-card">
+        @if (r.motivo === 'SIN_UBICACION') {
+          <p class="rc-vacio">
+            Para conocer tu tarifa falta la ciudad de la vivienda. <a routerLink="/mi-vivienda" class="rc-link">Completar mi vivienda</a>
+          </p>
+        } @else {
+          <p class="rc-vacio">Aún no hay una tarifa publicada para tu ciudad. Vuelve a intentarlo más adelante.</p>
+        }
+      </section>
+    } @else {
+      <section class="rc-resumen" aria-label="Resumen">
+        <div class="rc-kpi rc-kpi--ahorro">
+          <span>Ahorro posible al mes</span>
+          <strong>{{ cop(r.ahorroMensualCop) }}</strong>
+        </div>
+        @if (r.tarifa; as t) {
+          <div class="rc-kpi">
+            <span>Precio de la energía</span>
+            <strong>{{ cop(t.precioMin) }} a {{ cop(t.precioMax) }}</strong>
+            <small>por kWh, según la hora</small>
+          </div>
+          <div class="rc-kpi">
+            <span>Tarifa usada</span>
+            <strong class="rc-mes">{{ etiquetaMes(t.mes) }}</strong>
+            @if (!t.vigente) {
+              <small>La última publicada</small>
+            }
+          </div>
+        }
+      </section>
+
+      <section class="rc-card" aria-labelledby="rc-ranking">
+        <h2 id="rc-ranking" class="rc-section">Oportunidades de ahorro</h2>
+        <ol class="rc-lista">
+          @for (o of r.oportunidades; track o.idElectro) {
+            <li class="rc-item">
+              <span class="rc-pos" aria-hidden="true">{{ o.posicion }}</span>
+              <div class="rc-cuerpo">
+                <h3>{{ o.nombre }}</h3>
+                <p class="rc-proxima">
+                  {{ etiquetaCuando(o.proxima.inicio, r.generadoEn) }} de {{ o.proxima.horaInicio }} a {{ o.proxima.horaFin }}
+                </p>
+                <ul class="rc-ventanas">
+                  @for (v of o.ventanas; track $index) {
+                    <li>{{ etiquetaVentana(v) }}</li>
+                  }
+                </ul>
+              </div>
+              <div class="rc-ahorro">
+                <strong>{{ cop(o.ahorroMensualCop) }}</strong>
+                <span>al mes</span>
+                <small>{{ o.ahorroPct.toFixed(1).replace('.', ',') }} % de su costo</small>
+              </div>
+            </li>
+          } @empty {
+            <li class="rc-vacio">
+              @if (r.descartados.length) {
+                Por ahora ningún electrodoméstico tiene una hora mejor que la habitual.
+              } @else {
+                Aún no tienes electrodomésticos. <a routerLink="/electrodomesticos" class="rc-link">Agregar el primero</a>
+              }
+            </li>
+          }
+        </ol>
+      </section>
+
+      @if (r.descartados.length) {
+        <section class="rc-card" aria-labelledby="rc-descartados">
+          <h2 id="rc-descartados" class="rc-section">Sin cambios sugeridos</h2>
+          <ul class="rc-lista">
+            @for (d of r.descartados; track d.idElectro) {
+              <li class="rc-desc">
+                <strong>{{ d.nombre }}</strong>
+                <span>
+                  {{ motivoLabel[d.motivo] }}
+                  @if (d.motivo === 'SIN_HORARIO') {
+                    · <a routerLink="/electrodomesticos" class="rc-link">Agregar horario</a>
+                  } @else if (d.motivo === 'CONFORT') {
+                    · <a routerLink="/cuenta/confort" class="rc-link">Ver horarios</a>
+                  }
+                </span>
+              </li>
+            }
+          </ul>
+        </section>
+      }
+    }
+  }
+</div>

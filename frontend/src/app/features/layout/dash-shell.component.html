@@ -85,14 +85,19 @@
         </svg>
         <span class="dash-nav-label">Electrodomésticos</span>
       </a>
-      <span class="dash-nav-item" title="Recomendaciones (próximamente)" tabindex="-1" aria-disabled="true">
+      <a
+        routerLink="/recomendaciones"
+        routerLinkActive="dash-nav-item-active"
+        class="dash-nav-item"
+        title="Recomendaciones"
+      >
         <svg class="dash-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M9 18h6" />
           <path d="M10 22h4" />
           <path d="M12 2a7 7 0 0 0-4 13v3h8v-3a7 7 0 0 0-4-13z" />
         </svg>
         <span class="dash-nav-label">Recomendaciones</span>
-      </span>
+      </a>
       <span class="dash-nav-item" title="Historial (próximamente)" tabindex="-1" aria-disabled="true">
         <svg class="dash-icon" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
           <path d="M3 3v18h18" />

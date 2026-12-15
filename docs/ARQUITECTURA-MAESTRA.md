@@ -195,6 +195,21 @@ DELETE /api/v1/households/{id}          → Eliminar vivienda
 GET    /api/v1/users/{id}/households    → Listar viviendas del usuario
 ```
 
+**Endpoints internos (entre servicios, por contrato):**
+```
+GET    /api/v1/internal/contratos                                     → Contratos de clientes activos
+GET    /api/v1/internal/contratos/{noContrato}/{codComercializadora}  → Contexto del contrato
+```
+
+| Ruta | Respuesta `200` | `404` |
+|------|-----------------|-------|
+| `/internal/contratos` | `[{ idCliente, noContrato, codComercializadora, idVivienda }]` (`ContratoResumenResponse`). `idVivienda` es `null` si el contrato no tiene vivienda. | — |
+| `/internal/contratos/{noContrato}/{codComercializadora}` | `{ idCliente, noContrato, codComercializadora, codTipoCliente, estrato, codNivel, idZona, codMercado, csKwhMes, activo, idVivienda }` (`ContratoContextoResponse`). La vivienda se busca por `vivienda.numero_contrato` + `vivienda.cod_comercializadora`. | No existe cliente con ese contrato. |
+
+Los consume optimization-service: el primero desde el batch diario y el segundo en cada cálculo.
+
+**Autenticación de los endpoints internos:** `/api/v1/internal/**` no usa el JWT de Keycloak. Tiene su propia cadena de seguridad (`@Order(1)`) que exige la cabecera `X-Service-Token` con el valor de `HW_SERVICE_TOKEN` (propiedad `harmoniwatts.internal.service-token`). Si el token falta o no coincide responde `401`; si el servicio no tiene token configurado, rechaza todas las llamadas. El resto de rutas sigue con JWT (`@Order(2)`). Detalle del consumidor en [OPTIMIZATION-SERVICE-API.md](OPTIMIZATION-SERVICE-API.md).
+
 **Base de datos:**
 - PostgreSQL tables: `households`, `users`
 - Relaciones: 1 user → N households
@@ -225,6 +240,17 @@ GET    /api/v1/appliances/{id}/consumption     → Consumo estimado
 GET    /api/v1/appliances/top-consumers        → Top 5 por consumo
 POST   /api/v1/appliances/{id}/predict-replacement → Beneficio de reemplazo
 ```
+
+**Endpoint interno (entre servicios, por contrato):**
+```
+GET    /api/v1/internal/contratos/{noContrato}/{codComercializadora}/electrodomesticos → Electrodomésticos de la vivienda del contrato
+```
+
+- **`200`**: lista de `ElectrodomesticoResponse` (el mismo cuerpo de los endpoints públicos, incluidos `esDesplazable`, `potenciaW`, `activo` y los horarios), sin filtrar por usuario propietario.
+- **`404`**: no hay vivienda con ese `numero_contrato` + `cod_comercializadora`.
+- La consume optimization-service para calcular las ventanas de oportunidad.
+
+**Autenticación de los endpoints internos:** `/api/v1/internal/**` no usa el JWT de Keycloak. Tiene su propia cadena de seguridad (`@Order(1)`) que exige la cabecera `X-Service-Token` con el valor de `HW_SERVICE_TOKEN` (propiedad `harmoniwatts.internal.service-token`). Si el token falta o no coincide responde `401`; si el servicio no tiene token configurado, rechaza todas las llamadas. El resto de rutas sigue con JWT (`@Order(2)`). Detalle del consumidor en [OPTIMIZATION-SERVICE-API.md](OPTIMIZATION-SERVICE-API.md).
 
 **Base de datos:**
 - PostgreSQL tables: `appliances`, `appliance_predictions`

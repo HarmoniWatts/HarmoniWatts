@@ -1,0 +1,66 @@
+import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { Subscription } from 'rxjs';
+import { ViviendaContextService } from '../vivienda/vivienda-context.service';
+import { ViviendaSelectorComponent } from '../vivienda/vivienda-selector.component';
+import { OportunidadesService } from './oportunidades.service';
+import type { RankingOportunidades } from './oportunidades.util';
+import { cop, etiquetaCuando, etiquetaMes, etiquetaVentana, MOTIVO_LABEL } from './oportunidades.util';
+
+/** Ranking de ventanas de oportunidad de la vivienda activa (HAR-29). */
+@Component({
+  selector: 'app-recomendaciones-page',
+  standalone: true,
+  imports: [RouterLink, ViviendaSelectorComponent],
+  templateUrl: './recomendaciones-page.component.html',
+  styleUrl: './recomendaciones-page.component.css',
+})
+export class RecomendacionesPageComponent {
+  private readonly api = inject(OportunidadesService);
+  protected readonly ctx = inject(ViviendaContextService);
+
+  readonly ranking = signal<RankingOportunidades | null>(null);
+  readonly loading = signal(false);
+  readonly error = signal<string | null>(null);
+
+  readonly motivoLabel = MOTIVO_LABEL;
+  readonly cop = cop;
+  readonly etiquetaCuando = etiquetaCuando;
+  readonly etiquetaMes = etiquetaMes;
+  readonly etiquetaVentana = etiquetaVentana;
+
+  private sub: Subscription | null = null;
+  private readonly vivienda = computed(() => this.ctx.selected());
+
+  constructor() {
+    // Depende de la vivienda completa: si cambia su ciudad o estrato, cambia la tarifa
+    effect(() => {
+      this.vivienda();
+      untracked(() => this.cargar());
+    });
+    inject(DestroyRef).onDestroy(() => this.sub?.unsubscribe());
+  }
+
+  cargar(): void {
+    const id = this.vivienda()?.id;
+    this.sub?.unsubscribe();
+    this.ranking.set(null);
+    this.error.set(null);
+    this.loading.set(id != null);
+    if (id == null) return;
+    this.sub = this.api.get(id).subscribe({
+      next: (r) => {
+        this.ranking.set(r);
+        this.loading.set(false);
+      },
+      error: () => {
+        this.error.set('No se pudieron calcular tus recomendaciones.');
+        this.loading.set(false);
+      },
+    });
+  }
+
+  reintentarViviendas(): void {
+    this.ctx.load(true).subscribe();
+  }
+}

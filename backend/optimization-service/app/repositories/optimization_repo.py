@@ -1,0 +1,168 @@
+from datetime import date, datetime
+
+from app.domain.models import (
+    VentanaOportunidad,
+    Recomendacion,
+    DecisionRecomendacion,
+    ClasificacionCarga,
+    PlanHorario,
+)
+
+
+class OptimizationRepo:
+    def __init__(self, db, mongo=None):
+        self.db = db
+        self.mongo = mongo
+
+    def _commit(self):
+        try:
+            self.db.commit()
+        except Exception:
+            # Sin rollback la sesión queda inválida y las operaciones siguientes
+            # fallan con PendingRollbackError.
+            self.db.rollback()
+            raise
+
+    def reemplazar_ventanas_del_dia(self, id_vivienda: int, fecha: date, ventanas: list[VentanaOportunidad]):
+        """En una sola transacción: si algo falla se conserva el cálculo anterior."""
+        self.db.query(VentanaOportunidad).filter(
+            VentanaOportunidad.id_vivienda == id_vivienda,
+            VentanaOportunidad.fecha_calculo == fecha,
+        ).delete(synchronize_session=False)
+        self.db.add_all(ventanas)
+        self._commit()
+
+    def hay_ventanas(self, fecha: date) -> bool:
+        return self.db.query(VentanaOportunidad.id_ventana).filter_by(fecha_calculo=fecha).first() is not None
+
+    def save(self, entity):
+        self.db.add(entity)
+        self._commit()
+        self.db.refresh(entity)
+        return entity
+
+    def listar_ventanas(self, no_contrato: str, cod_comercializadora: str, id_electro=None, fecha: date | None = None):
+        query = self.db.query(VentanaOportunidad).filter(
+            VentanaOportunidad.no_contrato == no_contrato,
+            VentanaOportunidad.cod_comercializadora == cod_comercializadora,
+        )
+        if id_electro is not None:
+            query = query.filter(VentanaOportunidad.id_electro == id_electro)
+        if fecha is not None:
+            query = query.filter(VentanaOportunidad.fecha_calculo == fecha)
+        return query.order_by(VentanaOportunidad.fecha_calculo.desc(), VentanaOportunidad.posicion).all()
+
+    def delete_recomendaciones_pendientes(self, no_contrato: str, cod_comercializadora: str, fecha: date):
+        # Solo las pendientes: las ya aceptadas/rechazadas conservan su decisión.
+        self.db.query(Recomendacion).filter(
+            Recomendacion.no_contrato == no_contrato,
+            Recomendacion.cod_comercializadora == cod_comercializadora,
+            Recomendacion.fecha_propuesta == fecha,
+            Recomendacion.estado == "pendiente",
+        ).delete(synchronize_session=False)
+        self._commit()
+
+    def electros_decididos(self, no_contrato: str, cod_comercializadora: str, fecha: date) -> set[int]:
+        """Electrodomésticos cuya recomendación del día ya se aceptó o descartó."""
+        return {
+            id_electro
+            for (id_electro,) in self.db.query(Recomendacion.id_electro).filter(
+                Recomendacion.no_contrato == no_contrato,
+                Recomendacion.cod_comercializadora == cod_comercializadora,
+                Recomendacion.fecha_propuesta == fecha,
+                Recomendacion.estado != "pendiente",
+            )
+        }
+
+    # ------------------------------------------------------------------
+    # Recomendaciones y decisiones
+    # ------------------------------------------------------------------
+    def get_recomendacion(self, id_recomendacion: int) -> Recomendacion | None:
+        return self.db.get(Recomendacion, id_recomendacion)
+
+    def registrar_decision(
+        self,
+        recomendacion: Recomendacion,
+        estado: str,
+        decision: str,
+        **campos,
+    ) -> DecisionRecomendacion:
+        """
+        Cambia el estado de la recomendación y guarda la decisión en una sola
+        transacción. decisionrecomendacion.id_recomendacion es UNIQUE: si ya hay
+        una decisión (p. ej. ajustar después de aceptar) se actualiza.
+        """
+        try:
+            existente = (
+                self.db.query(DecisionRecomendacion)
+                .filter(DecisionRecomendacion.id_recomendacion == recomendacion.id_recomendacion)
+                .one_or_none()
+            )
+            d = existente or DecisionRecomendacion(id_recomendacion=recomendacion.id_recomendacion)
+            d.decision = decision
+            d.fecha_decision = datetime.utcnow()
+            for campo, valor in campos.items():
+                setattr(d, campo, valor)
+            recomendacion.estado = estado
+            self.db.add(d)
+            self.db.add(recomendacion)
+            self.db.commit()
+        except Exception:
+            self.db.rollback()
+            raise
+        self.db.refresh(d)
+        return d
+
+    def listar_decisiones(self, no_contrato: str, cod_comercializadora: str):
+        return (
+            self.db.query(DecisionRecomendacion)
+            .join(Recomendacion, DecisionRecomendacion.id_recomendacion == Recomendacion.id_recomendacion)
+            .filter(Recomendacion.no_contrato == no_contrato)
+            .filter(Recomendacion.cod_comercializadora == cod_comercializadora)
+            .order_by(DecisionRecomendacion.fecha_decision.desc())
+            .all()
+        )
+
+    def save_plan(self, no_contrato: str, cod_comercializadora: str, fecha: date, plan: list):
+        # UNIQUE (contrato, fecha, version): se actualiza si ya existe.
+        clave = {
+            "no_contrato": no_contrato,
+            "cod_comercializadora": cod_comercializadora,
+            "fecha_plan": fecha,
+            "version": 1,
+        }
+        entity = self.db.query(PlanHorario).filter_by(**clave).one_or_none() or PlanHorario(**clave)
+        entity.plan_json = plan
+        return self.save(entity)
+
+    def save_clasificacion(
+        self,
+        *,
+        no_contrato: str,
+        cod_comercializadora: str,
+        id_electro: int,
+        clasificacion: str,
+        horas,
+        id_cliente: int | None = None,
+        id_vivienda: int | None = None,
+    ) -> ClasificacionCarga:
+        # UNIQUE (no_contrato, cod_comercializadora, id_electro): se actualiza si ya existe.
+        entity = (
+            self.db.query(ClasificacionCarga)
+            .filter(
+                ClasificacionCarga.no_contrato == no_contrato,
+                ClasificacionCarga.cod_comercializadora == cod_comercializadora,
+                ClasificacionCarga.id_electro == id_electro,
+            )
+            .one_or_none()
+        ) or ClasificacionCarga(
+            no_contrato=no_contrato,
+            cod_comercializadora=cod_comercializadora,
+            id_electro=id_electro,
+        )
+        entity.id_cliente = id_cliente
+        entity.id_vivienda = id_vivienda
+        entity.clasificacion = clasificacion
+        entity.horas_desplazables = horas
+        entity.generado_en = datetime.utcnow()
+        return self.save(entity)

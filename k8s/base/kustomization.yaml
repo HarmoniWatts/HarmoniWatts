@@ -26,6 +26,7 @@ resources:
   - insights-service.yaml
   - tariff-service.yaml
   - prediction-service.yaml
+  - optimization-service.yaml
   - frontend.yaml
   - headlamp.yaml
   - cronjobs.yaml
