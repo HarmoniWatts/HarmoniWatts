@@ -49,7 +49,7 @@ Orquestación:         Docker Compose (dev)
 - **Diagramas incluidos:**
   - C4 Level 1: System Context
   - C4 Level 2: Container Architecture
-  - C4 Level 3: Component diagrams (6 microservicios)
+  - C4 Level 3: Component diagrams (7 microservicios)
 
 Las imágenes se generan desde el DSL con Structurizr (playground online o `structurizr/lite` en Docker) y se exportan a `docs/architecture/images/`.
 
@@ -65,7 +65,7 @@ Las imágenes se generan desde el DSL con Structurizr (playground online o `stru
 **Sistema HarmoniWatts** como caja negra.
 
 #### Level 2: Container Architecture
-**7 contenedores principales:**
+**8 contenedores principales:**
 1. **Frontend Web** (Angular SPA)
 2. **Consumption Service** (Python/FastAPI) - Ingesta IoT
 3. **Insights Service** (Node.js/Express) - Dashboards
@@ -73,6 +73,7 @@ Las imágenes se generan desde el DSL con Structurizr (playground online o `stru
 5. **Electrodomésticos API** (Java/Spring Boot) - Predicciones
 6. **Prediction Service** (Python/FastAPI + ML) - IA [Planeado]
 7. **Tariff Service** (Java/Spring Boot) - Gestión tarifas [Mockado]
+8. **Optimization Service** (Python/FastAPI) - Ventanas de oportunidad y recomendaciones de horario
 
 **Infraestructura:**
 - MongoDB (consumo de series de tiempo)
@@ -88,7 +89,7 @@ Desglose interno de cada microservicio:
 - Celery Tasks → Redis queue
 
 **Insights Service:**
-- Dashboard Routes → Insights Service → Clients (Consumption, Prediction)
+- Dashboard Routes → Insights Service → Clients (Consumption, Prediction, Optimization)
 
 **Vivienda API:**
 - Houses Controller → Houses Service → JPA Repository → PostgreSQL
@@ -98,6 +99,9 @@ Desglose interno de cada microservicio:
 
 **Prediction Service:**
 - Prediction Routes → ML Model → Data Aggregator → Historical Data
+
+**Optimization Service:**
+- Routes / Daily Job → Windows Service → Windows Engine y HTTP Clients → Repositories (PostgreSQL, MongoDB)
 
 ---
 
@@ -313,6 +317,18 @@ POST /api/v1/tariffs/update            → Actualizar tarifas
 
 ---
 
+### Optimization Service (Python/FastAPI)
+
+**Ubicación:** `backend/optimization-service/` · **Puerto:** 8008
+
+**Responsabilidad:** Encontrar la mejor hora para usar cada electrodoméstico desplazable, según la tarifa por hora, el consumo estimado, la demanda prevista y los horarios de confort, y estimar el ahorro mensual.
+
+**Se relaciona con:** Frontend e Insights Service (lo consultan); Vivienda API, Electrodomésticos API, Tariff Service y Prediction Service (los consulta); PostgreSQL y MongoDB (persistencia).
+
+**Especificación completa:** [`OPTIMIZATION-SERVICE-API.md`](OPTIMIZATION-SERVICE-API.md)
+
+---
+
 ## Diagramas de Secuencia
 
 **Ubicación:** imágenes en [`docs/architecture/images/`](architecture/images/) (`sequence-*.png`), mostradas en [`C4-DIAGRAMAS.md`](architecture/C4-DIAGRAMAS.md); fuente Mermaid en `docs/architecture/sequence-*.mmd`.
@@ -525,7 +541,7 @@ services:
 
 ---
 
-**Última actualización:** 18 de Septiembre de 2026  
+**Última actualización:** 15 de Diciembre de 2026  
 **Versión:** 2.0  
 **Estado:** Documentación Completa y Unificada  
 **Autores:** Christian Camilo Rosero Rodríguez / Carlos David Rojas Lozano + Claude AI

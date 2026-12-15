@@ -26,6 +26,7 @@ workspace "HarmoniWatts" "Sistema de Predicción y Análisis de Consumo Energét
                 insights_service = component "Insights Service" "Lógica de análisis" "Express Service"
                 consumption_client = component "Consumption Client" "Cliente HTTP" "Axios"
                 prediction_client = component "Prediction Client" "Cliente HTTP" "Axios"
+                optimization_client = component "Optimization Client" "Cliente HTTP" "Axios"
             }
 
             houses_api = container "Vivienda API" "Gestión de viviendas y usuarios" "Java/Spring Boot" {
@@ -50,6 +51,18 @@ workspace "HarmoniWatts" "Sistema de Predicción y Análisis de Consumo Energét
                 tariff_controller = component "Tariff Controller" "Endpoints de tarifas" "Spring Controller"
                 tariff_service = component "Tariff Service" "Lógica de tarifas" "Spring Service"
                 tariff_repo = component "Tariff Repository" "Acceso a datos de tarifas" "Spring JPA"
+            }
+
+            optimization_api = container "Optimization Service" "Ventanas de oportunidad y recomendaciones de horario" "Python/FastAPI" {
+                opportunity_routes = component "Opportunity Routes" "Ranking de oportunidades de la vivienda del usuario" "FastAPI Router"
+                contract_routes = component "Contract Routes" "Recomendaciones, decisiones, plan y períodos críticos por contrato" "FastAPI Router"
+                daily_job = component "Daily Job" "Recálculo diario de ventanas (05:00)" "Asyncio Task"
+                windows_service = component "Windows Service" "Reúne confort, consumo estimado, tarifas y demanda" "FastAPI Service"
+                decisions_service = component "Recommendations & Decisions Service" "Recomendaciones y decisiones del usuario" "FastAPI Service"
+                windows_engine = component "Windows Engine" "Busca la hora más económica respetando el confort" "Python Module"
+                http_clients = component "HTTP Clients" "Clientes de vivienda, electrodomésticos, tarifas y predicción" "httpx"
+                optimization_repo = component "Optimization Repository" "Acceso a datos de ventanas y recomendaciones" "SQLAlchemy"
+                optimization_mongo = component "MongoDB Repository" "Detalle de cálculos y decisiones" "Motor"
             }
 
             # Bases de Datos
@@ -83,11 +96,13 @@ workspace "HarmoniWatts" "Sistema de Predicción y Análisis de Consumo Energét
         web -> insights_api "GET /api/v1/dashboard"
         web -> houses_api "API de viviendas"
         web -> appliances_api "API de dispositivos"
+        web -> opportunity_routes "Ventanas de oportunidad"
         web -> keycloak "Autentica usuario"
 
         # Relaciones entre Microservicios
         insights_api -> consumption_api "Consulta datos históricos"
         insights_api -> prediction_api "Solicita predicciones"
+        optimization_client -> opportunity_routes "Consulta ventanas de oportunidad"
         appliances_api -> prediction_api "Predicción por dispositivo"
         appliances_api -> consumption_api "Datos históricos"
         consumption_api -> keycloak "Valida JWT tokens"
@@ -99,6 +114,8 @@ workspace "HarmoniWatts" "Sistema de Predicción y Análisis de Consumo Energét
         houses_api -> postgresql "Lee/escribe datos de viviendas"
         appliances_api -> postgresql "Lee/escribe datos de dispositivos"
         tariff_api -> postgresql "Lee/escribe tarifas por hora"
+        optimization_repo -> postgresql "Lee/escribe ventanas y recomendaciones"
+        optimization_mongo -> mongodb "Guarda detalle de cálculos"
 
         # Relaciones internas de Consumption Service
         api_routes -> data_service "Procesa requests"
@@ -110,10 +127,28 @@ workspace "HarmoniWatts" "Sistema de Predicción y Análisis de Consumo Energét
         dashboard_routes -> insights_service "Procesa requests"
         insights_service -> consumption_client "Consulta consumo"
         insights_service -> prediction_client "Solicita predicciones"
+        insights_service -> optimization_client "Consulta oportunidades"
 
         # Relaciones internas de Tariff Service
         tariff_controller -> tariff_service "Procesa requests"
         tariff_service -> tariff_repo "Accede a datos"
+
+        # Relaciones internas de Optimization Service
+        opportunity_routes -> windows_service "Solicita el ranking"
+        contract_routes -> windows_service "Consulta y recalcula"
+        contract_routes -> decisions_service "Registra decisiones"
+        daily_job -> windows_service "Recalcula ventanas"
+        daily_job -> decisions_service "Genera recomendaciones"
+        windows_service -> windows_engine "Calcula ventanas"
+        windows_service -> http_clients "Consulta datos"
+        windows_service -> optimization_repo "Guarda ventanas"
+        windows_service -> optimization_mongo "Guarda detalle"
+        decisions_service -> optimization_repo "Lee/escribe"
+        decisions_service -> optimization_mongo "Guarda detalle"
+        http_clients -> houses_api "Vivienda y confort"
+        http_clients -> appliances_api "Consumo estimado por dispositivo"
+        http_clients -> tariff_api "Tarifas por hora"
+        http_clients -> prediction_api "Demanda prevista por hora"
 
         # Relaciones internas de Bases de Datos
         mongo_driver -> consumption_collection "Lee/escribe"
@@ -161,6 +196,11 @@ workspace "HarmoniWatts" "Sistema de Predicción y Análisis de Consumo Energét
         }
 
         component tariff_api {
+            include *
+            autoLayout
+        }
+
+        component optimization_api {
             include *
             autoLayout
         }

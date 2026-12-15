@@ -5,7 +5,52 @@
 
 ---
 
-## Calendario de Sprints
+## Plan vigente (15 de diciembre de 2026)
+
+Los releases, sprints e historias se gestionan en Jira (proyecto HAR). El calendario y las historias HU-xx de las secciones siguientes son el plan inicial y quedan como referencia.
+
+| Release | Entrega | Estado | Contenido |
+|---------|---------|--------|-----------|
+| Release 1 | 17 abr 2026 | Publicado | Creación de usuarios, electrodomésticos y consultas |
+| Release 2 | 06 nov 2026 | Publicado | Plataforma conectada al componente inteligente y DevOps en la nube |
+| Release 3 | **28 dic 2026** (antes 18 dic) | En curso | Predicción en el dashboard, confort, ventanas de oportunidad y recomendaciones accionables |
+
+### Velocidad
+
+152 SP certificados en 8 sprints: **19 SP por sprint** en promedio. El Sprint 8 certificó 29 de 29 SP (5 de 5 historias).
+
+### Release 3: alcance del Sprint 9 (14 – 28 dic 2026)
+
+Alcance definido a partir del análisis de cierre de Christian Rosero (14 dic) y de las historias asignadas al sprint en Jira. Se trabaja en este orden:
+
+| Orden | Historia | SP | Qué falta para cerrarla |
+|-------|----------|----|-------------------------|
+| 1 | HAR-34 Recomendaciones accionables | 5 | Botones Aceptar, Rechazar y Ajustar; agrupación por día y prioridad |
+| 1 | HAR-35 Aceptación de recomendaciones | 3 | Botones, confirmación visual e historial en la pantalla |
+| 1 | HAR-37 Programación en lote | 3 | Selección múltiple y resultado por recomendación |
+| 1 | HAR-41 Registro de decisiones | 5 | Confirmar que queda asociado al usuario y a la sesión |
+| 1 | HAR-36 Ajuste de recomendaciones | 5 | Recalcular el ahorro y validar el confort para la hora elegida; selector de hora |
+| 2 | HAR-40 Balance costo-confort | 8 | Leer y guardar la preferencia; deslizador |
+| 3 | HAR-30 Períodos críticos | 3 | Alerta, umbral relativo configurable y persistencia |
+| 4 | HAR-18 Ahorro acumulado | 3 | Sumar el ahorro de las recomendaciones aceptadas e indicador en el dashboard |
+| | **Total** | **35** | |
+
+Los 35 SP superan la velocidad promedio (19). El bloque 1 (21 SP) es la prioridad; lo que no se termine vuelve al Product Backlog.
+
+**Solo si sobra capacidad y el PO acepta un alcance reducido** (18 SP, fuera del sprint):
+
+| Historia | SP | Alcance reducido propuesto |
+|----------|----|----------------------------|
+| HAR-33 Plan horario óptimo | 13 | Algoritmo voraz, filtro por fecha y sin planes duplicados |
+| HAR-19 Indicadores de confort | 5 | Índice con horarios respetados e intervenciones manuales, sin temperatura |
+
+**Decisiones pendientes del PO:** aceptar el ahorro estimado en lugar del medido (HAR-18), el algoritmo voraz (HAR-33), el índice de confort reducido o aplazado (HAR-19), y el aprendizaje de HAR-36 como «registrado».
+
+**Fuera del Release 3** (siguen en el Product Backlog): HAR-31, HAR-39, HAR-45, HAR-46, HAR-47 y HAR-48 (31 SP).
+
+---
+
+## Calendario de Sprints (plan inicial)
 
 | Sprint | Período | Momento |
 |--------|---------|---------|
