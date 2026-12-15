@@ -47,6 +47,9 @@ spec:
               value: http://harmoniwatts-prediction-service:8000
             - name: POSTGRES_HOST
               value: postgres
+            # Obligatoria: Kubernetes inyecta POSTGRES_PORT=tcp://... por el Service "postgres".
+            - name: POSTGRES_PORT
+              value: "5432"
             - name: POSTGRES_DATABASE
               value: harmoniwatts
             - name: POSTGRES_USER
