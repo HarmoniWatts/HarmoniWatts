@@ -7,6 +7,6 @@ psycopg[binary]==3.2.10
 httpx==0.28.1
 motor==3.6.0
 pymongo==4.9.2
-aio-pika==9.5.4
+aio-pika==10.2.4
 apscheduler==3.11.0
 python-dotenv==1.0.1
