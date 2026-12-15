@@ -23,6 +23,9 @@ harmoniwatts:
   oauth2:
     issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8080/realms/harmoniwatts}
     jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8080/realms/harmoniwatts/protocol/openid-connect/certs}
+  internal:
+    # Token compartido de /api/v1/internal/** (cabecera X-Service-Token). Vacío = rechaza todo.
+    service-token: ${HW_SERVICE_TOKEN:}
   vision:
     # chain = failover automático; o un solo provider: gemini | openai | mistral
     provider: ${HW_VISION_PROVIDER:chain}

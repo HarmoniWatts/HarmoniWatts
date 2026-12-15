@@ -8,16 +8,26 @@ class RecomendacionesService:
         self.repo = repo
         self.mongo = mongo
 
-    async def generar(self, no_contrato: str, cod_retail: str, id_vivienda: int, token: str):
-        ventanas = self.repo.listar_ventanas(no_contrato, cod_retail)
+    async def generar(self, no_contrato: str, cod_retail: str):
+        """
+        Convierte las ventanas accionables de hoy en recomendaciones. Reemplaza las
+        pendientes del día para no duplicarlas al recalcular.
+        """
+        hoy = date.today()
+        ventanas = [
+            v for v in self.repo.listar_ventanas(no_contrato, cod_retail, fecha=hoy)
+            # recomendacion.id_vivienda es NOT NULL
+            if not v.confort_comprometido and v.id_vivienda is not None
+        ]
+        self.repo.delete_recomendaciones_pendientes(no_contrato, cod_retail, hoy)
         recomendaciones = []
         for v in ventanas:
             recomendacion = Recomendacion(
                 no_contrato=no_contrato,
                 cod_comercializadora=cod_retail,
-                id_vivienda=id_vivienda,
+                id_vivienda=v.id_vivienda,
                 id_electro=v.id_electro,
-                fecha_propuesta=v.fecha_calculo or date.today(),
+                fecha_propuesta=v.fecha_calculo or hoy,
                 hora_inicio_sugerida=v.hora_inicio,
                 hora_fin_sugerida=v.hora_fin,
                 ahorro_estimado_eur=v.ahorro_cop,
@@ -28,7 +38,7 @@ class RecomendacionesService:
             recomendaciones.append(recomendacion)
         return recomendaciones
 
-    async def listar(self, no_contrato: str, cod_retail: str, token: str):
+    async def listar(self, no_contrato: str, cod_retail: str):
         recomendaciones = (
             self.repo.db.query(Recomendacion)
             .filter(Recomendacion.no_contrato == no_contrato)
@@ -44,7 +54,6 @@ class RecomendacionesService:
         cod_retail: str,
         id_recomendacion: int,
         hora: str,
-        token: str,
     ):
         recomendacion = self.repo.db.get(Recomendacion, id_recomendacion)
         if recomendacion is None:

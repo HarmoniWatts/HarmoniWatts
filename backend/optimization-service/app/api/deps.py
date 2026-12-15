@@ -1,5 +1,4 @@
 from fastapi import Depends
-from fastapi.security import OAuth2PasswordBearer
 from sqlalchemy.orm import Session
 
 from app.repositories.db import get_db
@@ -16,13 +15,6 @@ from app.services.recomendaciones_service import RecomendacionesService
 from app.services.plan_service import PlanService
 from app.services.decisiones_service import DecisionesService
 from app.events.publisher import EventPublisher
-
-
-oauth2_scheme = OAuth2PasswordBearer(tokenUrl="/auth/login")
-
-
-def get_current_token(token: str = Depends(oauth2_scheme)) -> str:
-    return token
 
 
 def get_http_client() -> HTTPClient:

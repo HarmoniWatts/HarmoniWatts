@@ -12,22 +12,27 @@ class VentanasService:
         self.pg_repo = pg_repo
         self.mongo_repo = mongo_repo
 
-    async def calcular(self, no_contrato: str, cod_retail: str, token: str):
+    async def calcular(self, no_contrato: str, cod_retail: str):
         # 1) Resolver contexto desde user-service
-        ctx = await self.user.resolver_contexto(no_contrato, cod_retail, token)
+        ctx = await self.user.resolver_contexto(no_contrato, cod_retail)
         id_cliente = ctx["id_cliente"]
         id_vivienda = ctx["id_vivienda"]
         serie_medidor = ctx.get("serie_medidor")
         electrodomesticos = ctx["electrodomesticos"]
 
-        balance = await self.user.get_balance_ahorro_confort(no_contrato, cod_retail, token)
-        precios = await self.tariff.get_precios_horarios(no_contrato, cod_retail, date.today().isoformat(), token)
-        prediccion = await self.prediction.get_prediccion(no_contrato, cod_retail, settings.HORIZONTE_HORAS, token)
+        balance = await self.user.get_balance_ahorro_confort(no_contrato, cod_retail)
+        precios = await self.tariff.get_precios_dia(
+            no_contrato, cod_retail, date.today().isoformat(), ctx.get("cs_kwh_mes")
+        )
+        prediccion = await self.prediction.get_consumo_horario(
+            no_contrato, cod_retail, settings.HORIZONTE_HORAS, id_cliente
+        )
 
         ventanas, descartadas = [], []
         for e in electrodomesticos:
+            id_electro = e.get("id", e.get("id_electro"))
             if not (e.get("esDesplazable", e.get("es_desplazable", False))):
-                descartadas.append({"id_electro": e["id"], "motivo": "electrodomestico_fijo"})
+                descartadas.append({"id_electro": id_electro, "motivo": "electrodomestico_fijo"})
                 continue
             v = await self._calcular_ventana(e, precios, prediccion, balance)
             if v:
@@ -39,7 +44,7 @@ class VentanasService:
                 v.id_vivienda = id_vivienda
                 ventanas.append(v)
             else:
-                descartadas.append({"id_electro": e["id"], "motivo": "sin_ventana_compatible"})
+                descartadas.append({"id_electro": id_electro, "motivo": "sin_ventana_compatible"})
 
         # 2) PostgreSQL: vigentes del día (reemplaza)
         self.pg_repo.delete_ventanas_del_dia(no_contrato, cod_retail, date.today())
@@ -68,7 +73,6 @@ class VentanasService:
         id_electro: int | None,
         limite: int,
         incluir_no_accionables: bool,
-        token: str,
     ):
         ventanas = self.pg_repo.listar_ventanas(no_contrato, cod_retail, id_electro)
         if not incluir_no_accionables:
@@ -78,35 +82,40 @@ class VentanasService:
             for v in ventanas[:limite]
         ]
 
-    async def _calcular_ventana(self, electrodomestico: dict, precios: dict | list, prediccion: dict | list, balance: int):
-        current = precios.get("precios") if isinstance(precios, dict) else precios
-        if not isinstance(current, list) or not current:
+    async def _calcular_ventana(
+        self,
+        electrodomestico: dict,
+        precios: list[float | None],
+        prediccion: list[float],
+        balance: int,
+    ):
+        # precios: 24 valores (índice = hora del día), None si la hora no tiene precio.
+        # prediccion: consumo estimado en kWh por hora; puede venir vacía.
+        horas_con_precio = [h for h, p in enumerate(precios) if p is not None]
+        if not horas_con_precio:
             return None
 
-        price_values = []
-        for item in current:
-            if isinstance(item, dict):
-                price_values.append(float(item.get("precio", item.get("valor", 0))))
-            else:
-                price_values.append(float(item))
-
-        prediction_values = prediccion.get("predicciones") if isinstance(prediccion, dict) else prediccion
-        if not isinstance(prediction_values, list) or not prediction_values:
-            prediction_values = [0.0] * len(price_values)
-        if len(prediction_values) < len(price_values):
-            prediction_values = prediction_values + [0.0] * (len(price_values) - len(prediction_values))
+        prediction_values = list(prediccion[: len(precios)])
+        prediction_values += [0.0] * (len(precios) - len(prediction_values))
 
         habitual_hour = electrodomestico.get("horaHabitual", electrodomestico.get("horarioHabitual"))
         habitual_index = self._parse_hour(habitual_hour)
-        best_index = min(range(len(price_values)), key=lambda i: price_values[i] * (1 + prediction_values[i]))
+        best_index = min(horas_con_precio, key=lambda i: precios[i] * (1 + prediction_values[i]))
 
-        habitual_price = price_values[habitual_index] if 0 <= habitual_index < len(price_values) else price_values[0]
-        best_price = price_values[best_index]
-        kwh = float(electrodomestico.get("potenciaW", electrodomestico.get("potencia_w", 1000))) / 1000
+        habitual_price = precios[habitual_index]
+        if habitual_price is None:
+            # Sin precio en la hora habitual no se puede estimar el ahorro.
+            return None
+        best_price = precios[best_index]
+        potencia_w = electrodomestico.get("potenciaW", electrodomestico.get("potencia_w")) or 1000
+        kwh = float(potencia_w) / 1000
         ahorro = max(0.0, (habitual_price - best_price) * kwh)
         ahorro_pct = ((habitual_price - best_price) / habitual_price * 100) if habitual_price else 0.0
 
-        max_shift = int(electrodomestico.get("horasDesplazables", electrodomestico.get("horas_desplazables", 0)) or 0)
+        max_shift = int(
+            electrodomestico.get("horasDesplazables", electrodomestico.get("horas_desplazables"))
+            or settings.HORAS_DESPLAZABLES_DEFAULT
+        )
         confort_restricted = habitual_index == best_index or max_shift <= 0
         balance_value = max(0, min(100, int(balance)))
         ahorro_score = max(0.0, min(1.0, ahorro_pct / 100))

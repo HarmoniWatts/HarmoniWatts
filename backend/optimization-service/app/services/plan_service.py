@@ -4,14 +4,14 @@ class PlanService:
         self.repo = repo
         self.mongo = mongo
 
-    async def obtener(self, no_contrato: str, cod_retail: str, fecha: str, token: str):
+    async def obtener(self, no_contrato: str, cod_retail: str, fecha: str):
         if hasattr(self.repo, "listar_ventanas"):
             ventanas = self.repo.listar_ventanas(no_contrato, cod_retail)
         else:
             ventanas = []
-        return await self.generar(no_contrato, fecha, token, ventanas)
+        return await self.generar(no_contrato, fecha, ventanas)
 
-    async def generar(self, no_contrato: str, fecha: str, token: str, ventanas=None):
+    async def generar(self, no_contrato: str, fecha: str, ventanas=None):
         if ventanas is None:
             ventanas = self.repo.listar_ventanas(no_contrato, "")
         plan = []

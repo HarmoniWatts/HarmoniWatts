@@ -52,9 +52,11 @@ class Recomendacion(Base):
     fecha_propuesta = Column(Date, nullable=False)
     hora_inicio_sugerida = Column(Time, nullable=False)
     hora_fin_sugerida = Column(Time, nullable=False)
-    ahorro_estimado_eur = Column(Numeric(6, 2))
+    # Guarda COP: requiere DECIMAL(12,2) (ver BD/Scripts/optimization_service.sql, sección 7)
+    ahorro_estimado_eur = Column(Numeric(12, 2))
     impacto_confort = Column(Integer)
     prioridad = Column(Integer)
+    # CHECK en BD: 'pendiente', 'aplicada', 'descartada'
     estado = Column(String(20), default="pendiente")
 
 class DecisionRecomendacion(Base):

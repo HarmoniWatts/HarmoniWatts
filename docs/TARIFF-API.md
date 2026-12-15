@@ -192,6 +192,34 @@ Entrega la tarifa activa del cliente, incluyendo cabecera, período vigente, val
 
 ---
 
+### 3.2.1. Precios de las 24 horas del día por contrato — *Implementado*
+
+**`GET /api/v1/tariff/active/daily-bands/contrato/{no_contrato}/{cod_comercializadora}`**
+
+Igual que 3.2, pero identifica al cliente por su clave de negocio (`cliente.no_contrato` + `cliente.cod_comercializadora`) en lugar de `id_cliente`. Lo consume el **optimization-service**, que trabaja siempre por contrato (ver [OPTIMIZATION-SERVICE-API.md](OPTIMIZATION-SERVICE-API.md)).
+
+**Path parameters**
+
+| Parámetro | Obligatorio | Descripción |
+|-----------|:-----------:|-------------|
+| `no_contrato` | Sí | Número de contrato del cliente. |
+| `cod_comercializadora` | Sí | Código de la comercializadora (p. ej. `ENERTOTAL`). |
+
+**Query parameters**: los mismos de 3.2 (`fecha`, `consumo_mensual_kwh`).
+
+**Respuesta `200 OK`**: `PreciosDiaResponse`, el mismo cuerpo de 3.2. `id_cliente` es el cliente resuelto a partir del contrato.
+
+**Errores**
+
+- `404`: `"No existe cliente con contrato {no_contrato}/{cod_comercializadora}"`.
+- `404`: `"No se encontraron precios para el contrato {no_contrato}/{cod_comercializadora}"`.
+
+**Notas**
+
+- Sin autenticación, como el resto de endpoints de tarifas activas (ver sección 2). Si se habilita el JWT de usuario, esta ruta debe aceptar también llamadas entre servicios, porque optimization-service la invoca desde el batch diario y desde eventos, sin usuario.
+
+---
+
 ### 3.3. Franja horaria actual y su precio — *Implementado*
 
 **`GET /api/v1/tariff/active/current-franja/{id_cliente}`**
@@ -682,6 +710,7 @@ Asigna manualmente una tarifa a un cliente.
 |--------|------|-----------------|--------|
 | `GET` | `/api/v1/tariff/active/current/{id_cliente}` | Tarifa vigente completa | Implementado |
 | `GET` | `/api/v1/tariff/active/daily-bands/{id_cliente}` | Precios de 24 horas | Implementado |
+| `GET` | `/api/v1/tariff/active/daily-bands/contrato/{no_contrato}/{cod_comercializadora}` | Precios de 24 horas por contrato (optimization-service) | Implementado |
 | `GET` | `/api/v1/tariff/active/current-franja/{id_cliente}` | Franja actual y precio | Implementado |
 | `GET` | `/api/v1/tariff/active/high-franja/{id_cliente}` | Próxima ventana de alta tarifa | Implementado |
 | `GET` | `/api/v1/tariff/ubicacion/ciudades` | Catálogo de municipios + mercado | Implementado |
@@ -700,7 +729,7 @@ Asigna manualmente una tarifa a un cliente.
 
 ## 9. Próximos pasos sugeridos
 
-1. **Habilitar autenticación JWT** en los endpoints de activas (descomentar `get_current_cliente` y la validación `id_cliente`) y proteger `extraction/*` y `admin/*` con rol administrativo.
+1. **Habilitar autenticación JWT** en los endpoints de activas (descomentar `get_current_cliente` y la validación `id_cliente`) y proteger `extraction/*` y `admin/*` con rol administrativo. La ruta `daily-bands/contrato/...` (3.2.1) la llaman otros servicios sin JWT de usuario: debe protegerse con el token entre servicios (`X-Service-Token`), como los endpoints `/api/v1/internal/**` de vivienda-api y electrodomesticos-api.
 2. **Alinear códigos de respuesta**: `202 Accepted` en `POST /extraction/manual`; decidir si `daily-bands` devuelve `200` con `precios: []` para clientes solo-monomía en lugar de `404`.
 3. **Handler global de errores** para emitir el formato común `{ code, message, details }`.
 4. **Publicar OpenAPI 3** (YAML) con los mismos esquemas y enums (`VALLE`, `MEDIA`, `PICO`, `ModoExtraccion`, …). FastAPI ya lo genera en `/openapi.json`; exportarlo al repositorio.

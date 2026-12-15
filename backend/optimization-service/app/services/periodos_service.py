@@ -1,5 +1,5 @@
 # services/periodos_service.py
-from app.config import settings
+from datetime import date
 
 
 class PeriodosService:
@@ -9,27 +9,25 @@ class PeriodosService:
         self.repo = repo
         self.mongo = mongo
 
-    async def detectar(self, no_contrato: str, cod_retail: str, fecha: str, token: str, id_cliente: int | None = None):
-        precios = await self.tariff.get_precios_horarios(no_contrato, cod_retail, fecha, token)
+    def detectar(self, precios: list[float | None]):
+        """precios: 24 valores indexados por hora del día (None = sin precio)."""
         umbral = self._calcular_umbral(precios)
-        periodos = []
-        values = precios.get("precios", precios) if isinstance(precios, dict) else precios
-        for hora, item in enumerate(values):
-            precio = float(item.get("precio", item.get("valor", item))) if isinstance(item, dict) else float(item)
-            if precio >= umbral:
-                periodos.append({"hora": hora, "precio": precio})
+        periodos = [
+            {"hora": hora, "precio": precio}
+            for hora, precio in enumerate(precios)
+            if precio is not None and precio >= umbral
+        ]
         return self._agrupar(periodos)
 
-    async def listar(self, no_contrato: str, cod_retail: str, token: str):
-        periodos = await self.detectar(no_contrato, cod_retail, __import__("datetime").date.today().isoformat(), token)
-        return periodos
+    async def listar(self, no_contrato: str, cod_retail: str):
+        ctx = await self.user.resolver_contexto(no_contrato, cod_retail)
+        precios = await self.tariff.get_precios_dia(
+            no_contrato, cod_retail, date.today().isoformat(), ctx.get("cs_kwh_mes")
+        )
+        return self.detectar(precios)
 
-    def _calcular_umbral(self, precios):
-        values = precios.get("precios", precios) if isinstance(precios, dict) else precios
-        numeric = [
-            float(item.get("precio", item.get("valor", 0))) if isinstance(item, dict) else float(item)
-            for item in values
-        ]
+    def _calcular_umbral(self, precios: list[float | None]) -> float:
+        numeric = [p for p in precios if p is not None]
         if not numeric:
             return 0.0
         return sorted(numeric)[max(0, int(len(numeric) * 0.8) - 1)]
