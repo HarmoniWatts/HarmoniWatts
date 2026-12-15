@@ -55,6 +55,19 @@ updates:
     groups:
       menores-y-parches:
         update-types: [minor, patch]
+  - package-ecosystem: pip
+    directory: /backend/optimization-service
+    target-branch: qa
+    schedule:
+      interval: weekly
+      day: monday
+    open-pull-requests-limit: 5
+    commit-message:
+      prefix: build
+      include: scope
+    groups:
+      menores-y-parches:
+        update-types: [minor, patch]
   - package-ecosystem: maven
     directory: /harmoniwatts-vivienda-api
     target-branch: qa

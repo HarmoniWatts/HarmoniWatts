@@ -18,6 +18,7 @@ Solo se ejecutan los jobs de los servicios que tienen cambios. Si se modifica al
 |----------|--------------------|-------------------|-------|
 | `frontend` (Angular) | TypeScript estricto + `strictTemplates` + budgets en `ng build` | Vitest (`*.spec.ts`) | `ng build` + imagen Docker |
 | `backend/insights-service` (Node) | `node --check` | `node --test` (`test/*.test.js`) | imagen Docker |
+| `backend/optimization-service` (Python) | `ruff` | `pytest` (`tests/`) | imagen Docker |
 | `harmoni-register` (Node) | `node --check` | `node --test` (`test/*.test.js`) | imagen Docker |
 | `backend/consumption-service` (Python) | `ruff` | `pytest` (`tests/`) | imagen Docker |
 | `harmoniwatts-vivienda-api` (Java) | compilación `javac` | JUnit 5 + Mockito (`mvn verify`) | imagen Docker |

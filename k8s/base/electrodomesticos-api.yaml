@@ -36,6 +36,8 @@ spec:
           env:
             - name: SERVER_PORT
               value: "8083"
+            - name: HW_SERVICE_TOKEN
+              valueFrom: { secretKeyRef: { name: service-token, key: token } }
             - name: SPRING_DATASOURCE_URL
               value: jdbc:postgresql://postgres:5432/harmoniwatts
             - name: SPRING_DATASOURCE_USERNAME

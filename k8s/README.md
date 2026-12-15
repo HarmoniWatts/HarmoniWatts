@@ -11,6 +11,7 @@ Internet ──443──► Traefik (k3s) ─┬─ /auth ......................
                                  ├─ /api/v1/viviendas ................ vivienda-api
                                  ├─ /api/v1/tariff ................... tariff-service
                                  ├─ /api/v1/dashboard, /recommendations insights-service ─► consumption-service ─► MongoDB
+                                 ├─ /api/v1/optimization/viviendas optimization-service ─► APIs, tarifas y predicción
                                  └─ / ................................ frontend (nginx)
                     internos: postgres, mongodb, consumption-service, prediction-service
 ```

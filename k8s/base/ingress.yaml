@@ -9,6 +9,7 @@
 #   /api/v1/viviendas                          → vivienda-api
 #   /api/v1/tariff                             → tariff-service
 #   /api/v1/dashboard, /api/v1/recommendations → insights-service
+#   /api/v1/optimization/viviendas             → optimization-service (lo demás no es público)
 #   /                                          → frontend
 apiVersion: cert-manager.io/v1
 kind: Certificate
@@ -119,6 +120,12 @@ spec:
       services:
         - name: harmoniwatts-insights-service
           port: 7001
+    - kind: Rule
+      match: Host(`__APP_HOST__`) && PathPrefix(`/api/v1/optimization/viviendas`)
+      priority: 100
+      services:
+        - name: harmoniwatts-optimization-service
+          port: 8008
     - kind: Rule
       match: Host(`__APP_HOST__`)
       priority: 1
