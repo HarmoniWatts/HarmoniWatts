@@ -26,6 +26,13 @@ export const routes: Routes = [
           ),
       },
       {
+        path: 'recomendaciones',
+        loadComponent: () =>
+          import('./features/recomendaciones/recomendaciones-page.component').then(
+            (m) => m.RecomendacionesPageComponent,
+          ),
+      },
+      {
         path: 'cuenta',
         loadComponent: () =>
           import('./features/cuenta/cuenta-hub.component').then((m) => m.CuentaHubComponent),

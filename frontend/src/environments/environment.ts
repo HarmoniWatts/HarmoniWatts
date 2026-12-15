@@ -30,6 +30,8 @@ export const environment = {
   tariffApiBaseUrl: origin as string,
   /** API Spring Boot electrodomésticos por vivienda. Sin barra final. */
   electrodomesticosApiBaseUrl: origin as string,
+  /** optimization-service (ventanas de oportunidad, HAR-29). Sin barra final. */
+  optimizationApiBaseUrl: origin as string,
   /**
    * Base URL del insights-service (dashboard). Vacío: se usa `apiBaseUrl`.
    */

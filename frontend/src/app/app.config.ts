@@ -64,6 +64,16 @@ const insightsBearerCondition =
       })
     : null;
 
+/** optimization-service reenvía el token a las APIs de vivienda y electrodomésticos (HAR-29). */
+const optimizationBase = (environment.optimizationApiBaseUrl ?? '').replace(/\/$/, '');
+const optimizationBearerCondition =
+  optimizationBase && optimizationBase !== apiBase
+    ? createInterceptorCondition<IncludeBearerTokenCondition>({
+        urlPattern: new RegExp(`^${escapeRegExp(optimizationBase)}(/.*)?$`, 'i'),
+        bearerPrefix: 'Bearer',
+      })
+    : null;
+
 const harmoniRegBase = (environment.harmoniRegisterBaseUrl ?? '').replace(/\/$/, '');
 const harmoniRegisterBearerCondition =
   harmoniRegBase && harmoniRegBase !== apiBase
@@ -86,6 +96,7 @@ export const appConfig: ApplicationConfig = {
         ...(viviendaBearerCondition ? [viviendaBearerCondition] : []),
         ...(electrodomesticosBearerCondition ? [electrodomesticosBearerCondition] : []),
         ...(insightsBearerCondition ? [insightsBearerCondition] : []),
+        ...(optimizationBearerCondition ? [optimizationBearerCondition] : []),
         ...(harmoniRegisterBearerCondition ? [harmoniRegisterBearerCondition] : []),
       ],
     },

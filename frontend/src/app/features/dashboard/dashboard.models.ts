@@ -69,6 +69,7 @@ export interface RecommendationItem {
   title: string;
   body: string;
   suggestedStart?: string;
+  /** Ahorro mensual de la ventana de oportunidad; ausente en los consejos generales. */
   estimatedSavingsCop?: number;
   priority?: number;
 }
