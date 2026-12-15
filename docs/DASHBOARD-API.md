@@ -171,6 +171,8 @@ Entrega las series horarias del día y metadatos para pintar franjas de fondo y 
 }
 ```
 
+> **Estado actual:** las recomendaciones las implementa el **optimization-service**, por contrato y no por `householdId`. Ver [OPTIMIZATION-SERVICE-API.md](OPTIMIZATION-SERVICE-API.md): `GET /api/v1/optimization/recomendaciones/{no_contrato}/{cod_retail}` y las acciones `.../{id_recomendacion}/aceptar`, `.../rechazar` y `.../ajustar`. Este apartado describe la forma propuesta para el dashboard; el adaptador del frontend debe mapear entre ambas.
+
 **Acciones sobre un ítem** (contrato opcional; puede vivir fuera de “dashboard” si se prefiere):
 
 | Método | Ruta | Descripción |
@@ -232,7 +234,7 @@ Así el **listado** sigue siendo de solo lectura y las transiciones de estado ti
 |--------|------|-----------------|
 | `GET` | `/api/v1/insights/summary` | KPIs del día + próxima franja cara. |
 | `GET` | `/api/v1/insights/consumption-chart` | Series horarias + franjas para el gráfico. |
-| `GET` | `/api/v1/optimization/recommendations` | Lista corta de recomendaciones IA. |
+| `GET` | `/api/v1/optimization/recomendaciones/{no_contrato}/{cod_retail}` | Recomendaciones del contrato (optimization-service, ver [OPTIMIZATION-SERVICE-API.md](OPTIMIZATION-SERVICE-API.md)). |
 | `GET` | `/api/v1/user/appliances/top` | Top N aparatos por consumo / participación. |
 
 ---

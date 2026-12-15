@@ -11,6 +11,11 @@ public interface ViviendaRepository extends JpaRepository<Vivienda, Long> {
 
   Optional<Vivienda> findByIdAndKeycloakUserId(Long id, String keycloakUserId);
 
+  Optional<Vivienda> findFirstByCodComercializadoraAndNumeroContratoOrderByIdAsc(
+      String codComercializadora, String numeroContrato);
+
+  List<Vivienda> findByNumeroContratoIsNotNullAndCodComercializadoraIsNotNull();
+
   boolean existsByCodComercializadoraAndNumeroContrato(
       String codComercializadora, String numeroContrato);
 

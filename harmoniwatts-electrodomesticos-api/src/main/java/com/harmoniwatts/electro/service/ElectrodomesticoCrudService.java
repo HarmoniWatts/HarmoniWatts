@@ -51,6 +51,23 @@ public class ElectrodomesticoCrudService {
         .toList();
   }
 
+  /**
+   * Electrodomésticos de la vivienda asociada a un contrato. Sin filtro de propietario: solo se
+   * expone en /api/v1/internal/**, protegido con token de servicio.
+   */
+  @Transactional(readOnly = true)
+  public java.util.Optional<List<ElectrodomesticoResponse>> listarPorContrato(
+      String noContrato, String codComercializadora) {
+    return viviendaRepository
+        .findFirstByCodComercializadoraAndNumeroContratoOrderByIdAsc(
+            codComercializadora, noContrato)
+        .map(
+            vivienda ->
+                electroRepository.findAllForVivienda(vivienda.getId()).stream()
+                    .map(e -> ElectrodomesticoResponse.from(e, vivienda.getId()))
+                    .toList());
+  }
+
   @Transactional
   public ElectrodomesticoResponse crear(String keycloakSub, long idVivienda, ElectrodomesticoCreateRequest body) {
     Vivienda vivienda = assertViviendaPropia(keycloakSub, idVivienda);

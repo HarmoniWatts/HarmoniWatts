@@ -29,7 +29,13 @@ class Cliente(Base):
         autoincrement=True,
         comment='Identificador único del cliente'
     )
-    
+
+    no_contrato = Column(
+        String(50),
+        nullable=False,
+        comment='Número de contrato; único junto con cod_comercializadora'
+    )
+
     # =====================================================
     # CUENTA DE ACCESO
     # =====================================================

@@ -158,7 +158,49 @@ def get_daily_bands(
             status_code=404,
             detail=f"No se encontraron precios para el cliente {id_cliente}"
         )
-    
+
+    return resultado
+
+
+# =====================================================
+# GET /daily-bands/contrato/{no_contrato}/{cod_comercializadora}
+# =====================================================
+@router.get(
+    "/daily-bands/contrato/{no_contrato}/{cod_comercializadora}",
+    response_model=PreciosDiaResponse,
+    summary="Precios de las 24 horas del día por contrato"
+)
+def get_daily_bands_por_contrato(
+    no_contrato: str,
+    cod_comercializadora: str,
+    fecha: Optional[date] = Query(None),
+    consumo_mensual_kwh: Optional[float] = Query(None, description="Consumo mensual en kWh"),
+    service: FranjaService = Depends(get_franja_service),
+    cliente_repo: ClienteRepository = Depends(get_cliente_repository),
+):
+    """
+    Igual que /daily-bands/{id_cliente}, pero identifica al cliente por su clave de
+    negocio (no_contrato + cod_comercializadora). Lo usa optimization-service.
+    """
+    cliente = cliente_repo.get_by_contrato(no_contrato, cod_comercializadora)
+    if cliente is None:
+        raise HTTPException(
+            status_code=404,
+            detail=f"No existe cliente con contrato {no_contrato}/{cod_comercializadora}"
+        )
+
+    resultado = service.obtener_precios_dia(
+        id_cliente=cliente.id_cliente,
+        fecha=fecha,
+        consumo_mensual_kwh=consumo_mensual_kwh
+    )
+
+    if not resultado.get('precios'):
+        raise HTTPException(
+            status_code=404,
+            detail=f"No se encontraron precios para el contrato {no_contrato}/{cod_comercializadora}"
+        )
+
     return resultado
 
 

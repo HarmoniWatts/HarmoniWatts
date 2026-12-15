@@ -1,34 +1,80 @@
 # clients/user_client.py
+"""
+Resuelve el contexto de un contrato con los endpoints internos (entre servicios):
+
+- harmoniwatts-vivienda-api
+    GET /api/v1/internal/contratos
+    GET /api/v1/internal/contratos/{noContrato}/{codComercializadora}
+- harmoniwatts-electrodomesticos-api
+    GET /api/v1/internal/contratos/{noContrato}/{codComercializadora}/electrodomesticos
+
+Se autentican con la cabecera X-Service-Token (settings.HW_SERVICE_TOKEN), no con el
+JWT del usuario, así que también funcionan desde el batch y el consumidor de eventos.
+"""
+from urllib.parse import quote
+
 from app.clients.http_client import HTTPClient
 from app.config import settings
+from app.core.exceptions import NotFoundError
+
+SERVICE_TOKEN_HEADER = "X-Service-Token"
+
+
+def _contrato_path(no_contrato: str, cod_retail: str) -> str:
+    return f"{quote(no_contrato, safe='')}/{quote(cod_retail, safe='')}"
+
 
 class UserClient:
     def __init__(self, http: HTTPClient):
         self.http = http
 
-    async def resolver_contexto(self, no_contrato: str, cod_retail: str, token: str) -> dict:
+    def _headers(self) -> dict:
+        return {SERVICE_TOKEN_HEADER: settings.HW_SERVICE_TOKEN}
+
+    async def _get_json(self, url: str, not_found: str | None = None):
+        r = await self.http.get(url, headers=self._headers())
+        if r.status_code == 404 and not_found:
+            raise NotFoundError(not_found)
+        r.raise_for_status()
+        return r.json()
+
+    async def resolver_contexto(self, no_contrato: str, cod_retail: str) -> dict:
         """
         Devuelve:
           {
             "id_cliente": int,
-            "id_vivienda": int,
+            "id_vivienda": int | None,
             "serie_medidor": str | None,
-            "electrodomesticos": [...]
+            "cs_kwh_mes": float | None,
+            "electrodomesticos": [...]   # ElectrodomesticoResponse (camelCase)
           }
         """
-        r = await self.http.get(
-            f"{settings.USER_SERVICE_URL}/api/v1/clientes/por-contrato/{no_contrato}/{cod_retail}",
-            headers={"Authorization": f"Bearer {token}"},
+        path = _contrato_path(no_contrato, cod_retail)
+        contrato = await self._get_json(
+            f"{settings.VIVIENDA_API_URL}/api/v1/internal/contratos/{path}",
+            not_found=f"No existe cliente con contrato {no_contrato}/{cod_retail}",
         )
-        r.raise_for_status()
-        return r.json()
 
-    async def get_balance_ahorro_confort(self, no_contrato: str, cod_retail: str, token: str) -> int:
-        r = await self.http.get(
-            f"{settings.USER_SERVICE_URL}/api/v1/preferencias-confort/por-contrato/{no_contrato}/{cod_retail}",
-            headers={"Authorization": f"Bearer {token}"},
-        )
-        if r.status_code == 404:
-            return settings.BALANCE_AHORRO_CONFORT_DEFAULT
-        r.raise_for_status()
-        return r.json().get("balance_ahorro_confort", settings.BALANCE_AHORRO_CONFORT_DEFAULT)
+        electrodomesticos = []
+        if contrato.get("idVivienda") is not None:
+            electrodomesticos = await self._get_json(
+                f"{settings.ELECTRODOMESTICOS_API_URL}/api/v1/internal/contratos/{path}/electrodomesticos",
+                not_found=f"No hay vivienda asociada al contrato {no_contrato}/{cod_retail}",
+            )
+
+        cs_kwh_mes = contrato.get("csKwhMes")
+        return {
+            "id_cliente": contrato["idCliente"],
+            "id_vivienda": contrato.get("idVivienda"),
+            "serie_medidor": None,  # las APIs no exponen la serie del medidor
+            "cs_kwh_mes": float(cs_kwh_mes) if cs_kwh_mes is not None else None,
+            "electrodomesticos": [e for e in electrodomesticos if e.get("activo", True)],
+        }
+
+    async def listar_contratos(self) -> list[dict]:
+        """Contratos de clientes activos: [{idCliente, noContrato, codComercializadora, idVivienda}]."""
+        return await self._get_json(f"{settings.VIVIENDA_API_URL}/api/v1/internal/contratos")
+
+    async def get_balance_ahorro_confort(self, no_contrato: str, cod_retail: str) -> int:
+        # Ninguna API expone hoy PreferenciaConfort: se usa el valor por defecto.
+        return settings.BALANCE_AHORRO_CONFORT_DEFAULT

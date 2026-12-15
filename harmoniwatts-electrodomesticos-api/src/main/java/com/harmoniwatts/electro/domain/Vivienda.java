@@ -20,6 +20,22 @@ public class Vivienda {
   @Column(name = "id_usuario", nullable = false, length = 36)
   private String keycloakUserId;
 
+  /** Solo lectura: la vivienda la administra vivienda-api. */
+  @Column(name = "numero_contrato", length = 30, insertable = false, updatable = false)
+  private String numeroContrato;
+
+  /** Solo lectura: la vivienda la administra vivienda-api. */
+  @Column(name = "cod_comercializadora", length = 20, insertable = false, updatable = false)
+  private String codComercializadora;
+
+  public String getNumeroContrato() {
+    return numeroContrato;
+  }
+
+  public String getCodComercializadora() {
+    return codComercializadora;
+  }
+
   public Long getId() {
     return id;
   }
