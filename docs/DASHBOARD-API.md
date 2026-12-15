@@ -164,7 +164,7 @@ Entrega las series horarias del día y metadatos para pintar franjas de fondo y 
       "title": "Enciende la lavadora a las 22:30",
       "body": "Traslada el ciclo a franja Valle para reducir coste.",
       "suggestedStart": "2026-03-30T22:30:00-05:00",
-      "estimatedSavingsCop": 1200,
+      "estimatedSavingsCop": 185,
       "priority": 1
     }
   ]

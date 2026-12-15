@@ -15,7 +15,22 @@ function tramos(horas) {
   return out.map(([a, b]) => `entre las ${hh(a)} y las ${hh(b)}`).join(' o ');
 }
 
+/** Ventanas de oportunidad de optimization-service como recomendaciones, ya en orden de ahorro (HAR-29). */
+export function desdeOportunidades(oportunidades) {
+  return oportunidades.map(({ idElectro, nombre, posicion, ahorroMensualCop, proxima }) => ({
+    id: `reco-ventana-${idElectro}`,
+    title: `${nombre}: mejor a las ${proxima.horaInicio}`,
+    body: `Pagas menos que a las ${proxima.horaActual}, tu hora habitual, y respeta tus horarios de confort.`,
+    suggestedStart: proxima.inicio,
+    estimatedSavingsCop: ahorroMensualCop,
+    priority: posicion,
+  }));
+}
+
 /**
+ * Consejos generales para cuando no hay ventanas calculadas. No llevan ahorro porque sin los
+ * electrodomésticos de la vivienda no se puede estimar.
+ *
  * Recomendaciones que respetan los horarios de confort (HAR-4).
  *
  * @param horas próximas 24 horas en orden: [{ hora: 0–23, minutoSemana, tipo, precio, iso }]
@@ -44,7 +59,6 @@ export function recomendaciones(horas, ivs) {
         ? 'Es la hora más económica de las próximas 24 horas que respeta tus horarios de confort.'
         : 'Es la hora más económica de las próximas 24 horas.',
       suggestedStart: inicio.iso,
-      estimatedSavingsCop: 1200,
       priority: 1,
     });
   }
@@ -57,14 +71,12 @@ export function recomendaciones(horas, ivs) {
         id: 'reco-termo-media',
         title: 'Calienta agua fuera de Punta',
         body: `Evita el calentamiento eléctrico ${tramos(punta)}.`,
-        estimatedSavingsCop: 800,
         priority: 2,
       },
       {
         id: 'reco-ac-setpoint',
         title: 'Sube 1 °C el setpoint del aire',
         body: `Cada grado reduce notablemente el consumo ${tramos(punta)}.`,
-        estimatedSavingsCop: 600,
         priority: 3,
       },
     );

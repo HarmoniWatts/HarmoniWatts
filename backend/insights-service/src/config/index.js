@@ -11,6 +11,8 @@ export const predictionServiceUrl = process.env.PREDICTION_SERVICE_URL || 'http:
 export const tariffServiceUrl = process.env.TARIFF_SERVICE_URL || 'http://localhost:8006';
 /** vivienda-api: horarios de confort de la vivienda (HAR-4). */
 export const viviendaServiceUrl = process.env.VIVIENDA_SERVICE_URL || 'http://localhost:8082';
+/** optimization-service: ventanas de oportunidad con su ahorro (HAR-29). */
+export const optimizationServiceUrl = process.env.OPTIMIZATION_SERVICE_URL || 'http://localhost:8008';
 export const defaultTimezone = process.env.DEFAULT_TIMEZONE || 'America/Bogota';
 export const tariffBands = [
     { type: 'VALLE', label: 'Valle', startHour: 0, endHour: 6, price: 280 },
@@ -27,6 +29,7 @@ export default {
     predictionServiceUrl,
     tariffServiceUrl,
     viviendaServiceUrl,
+    optimizationServiceUrl,
     defaultTimezone,
     tariffBands
 };

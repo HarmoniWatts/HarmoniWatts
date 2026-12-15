@@ -2,7 +2,7 @@ import pkg from 'moment-timezone';
 import { defaultTimezone, tariffBands } from '../config/index.js';
 import { porHora } from '../utils/alertas.js';
 import { intervalos, minutoSemana } from '../utils/confort.js';
-import { recomendaciones } from '../utils/recomendaciones.js';
+import { desdeOportunidades, recomendaciones } from '../utils/recomendaciones.js';
 
 const { tz } = pkg;
 
@@ -17,13 +17,20 @@ const PRECIOS_REFERENCIA = tariffBands.flatMap((b) =>
 
 /** Recomendaciones con la tarifa de la vivienda y sus horarios de confort (HAR-4). */
 class RecommendationsService {
-  constructor(tariffService, comfortService) {
+  constructor(tariffService, comfortService, optimizationService = null) {
     this.tariffService = tariffService;
     this.comfortService = comfortService;
+    this.optimizationService = optimizationService;
   }
 
-  /** @param desde momento inicial de la ventana de 24 h (moment en la zona horaria) */
-  async getRecommendations(ubicacion, acceso, desde) {
+  /**
+   * @param desde    momento inicial de la ventana de 24 h (moment en la zona horaria)
+   * @param enActual si se consulta el momento actual: solo entonces aplican las ventanas calculadas
+   */
+  async getRecommendations(ubicacion, acceso, desde, enActual = false) {
+    const oportunidades = enActual ? await this.optimizationService?.getOportunidades(acceso) : null;
+    if (oportunidades) return desdeOportunidades(oportunidades);
+
     const [{ bloques }, precios] = await Promise.all([
       this.comfortService.getBloques(acceso),
       ubicacion
@@ -49,6 +56,10 @@ class RecommendationsService {
       };
     });
     return recomendaciones(horas, intervalos(bloques));
+  }
+
+  static esActual(date, at, timezone = defaultTimezone) {
+    return !at && (!date || date === tz(timezone).format('YYYY-MM-DD'));
   }
 
   /** Ventana: ahora si se consulta hoy (o sin fecha); si no, desde las 00:00 de ese día. */

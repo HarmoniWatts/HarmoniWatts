@@ -10,6 +10,7 @@ import InsightsService from '../services/insightsService.js';
 import TariffService from '../services/tariffService.js';
 import AlertsService from '../services/alertsService.js';
 import ComfortService from '../services/comfortService.js';
+import OptimizationService from '../services/optimizationService.js';
 import RecommendationsService from '../services/recommendationsService.js';
 
 const consumptionService = new ConsumptionService();
@@ -19,7 +20,7 @@ const insightsService = new InsightsService(consumptionService, predictionServic
 const tariffService = new TariffService();
 const comfortService = new ComfortService();
 const alertsService = new AlertsService(consumptionService, tariffService, comfortService);
-const recommendationsService = new RecommendationsService(tariffService, comfortService);
+const recommendationsService = new RecommendationsService(tariffService, comfortService, new OptimizationService());
 
 /** Vivienda + token del usuario para leer sus horarios de confort (HAR-4), o null. */
 export function accesoVivienda(req) {
@@ -129,7 +130,7 @@ class DashboardController {
   /**
    * GET /api/v1/dashboard/recommendations
    * Lista corta de recomendaciones según la tarifa y los horarios de confort de la vivienda (HAR-4).
-   * Los ahorros estimados son de referencia hasta integrar el motor IA.
+   * Con electrodomésticos registrados son sus ventanas de oportunidad y su ahorro mensual (HAR-29).
    */
   static async getRecommendations(req, res) {
     try {
@@ -144,7 +145,8 @@ class DashboardController {
       const todas = await recommendationsService.getRecommendations(
         ubicacionDesdeQuery(req.query),
         accesoVivienda(req),
-        desde
+        desde,
+        RecommendationsService.esActual(date, horaSimulada(req.query), timezone)
       );
       const dateStr = formatDate(desde, timezone);
       const items = todas.slice(0, lim);
