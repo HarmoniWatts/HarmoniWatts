@@ -16,6 +16,9 @@ public interface ViviendaRepository extends JpaRepository<Vivienda, Long> {
 
   List<Vivienda> findByNumeroContratoIsNotNullAndCodComercializadoraIsNotNull();
 
+  /** Con ciudad y estrato: las únicas para las que se puede conocer la tarifa. */
+  List<Vivienda> findByIdZonaIsNotNullAndCodMercadoIsNotNullAndEstratoIsNotNullOrderByIdAsc();
+
   boolean existsByCodComercializadoraAndNumeroContrato(
       String codComercializadora, String numeroContrato);
 

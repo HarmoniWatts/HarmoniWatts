@@ -58,6 +58,28 @@ class ConfortServiceTest {
   }
 
   @Test
+  void listadoParaOptimizacionIncluyeLosBloquesDeCadaVivienda() {
+    Vivienda v = new Vivienda();
+    v.setEstrato(3);
+    v.setIdZona((short) 2);
+    v.setCodMercado("CALI");
+    when(viviendas.findByIdZonaIsNotNullAndCodMercadoIsNotNullAndEstratoIsNotNullOrderByIdAsc())
+        .thenReturn(List.of(v));
+    when(bloques.findByIdViviendaOrderByHoraInicioAscDiaSemanaAsc(any()))
+        .thenReturn(
+            List.of(
+                new BloqueConfort(5L, Tipo.FUERA_CASA, 1, LocalTime.of(8, 0), LocalTime.of(17, 0)),
+                new BloqueConfort(5L, Tipo.FUERA_CASA, 2, LocalTime.of(8, 0), LocalTime.of(17, 0))));
+
+    var out = service.listarParaOptimizacion();
+
+    assertThat(out).hasSize(1);
+    assertThat(out.get(0).vivienda().codMercado()).isEqualTo("CALI");
+    assertThat(out.get(0).bloques())
+        .containsExactly(bloque(Tipo.FUERA_CASA, List.of(1, 2), "08:00", "17:00"));
+  }
+
+  @Test
   void aceptaBloquesContiguosYQueCruzanLaMedianoche() {
     service.replace(
         SUB,
