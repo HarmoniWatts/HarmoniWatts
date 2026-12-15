@@ -107,6 +107,8 @@ export class DashboardComponent {
    * precios ni costo (los valores de ejemplo de insights-service no se usan).
    */
   readonly tariffAvailable = signal(false);
+  /** Los precios son una estimación porque el mes aún no está publicado. */
+  readonly tariffEstimated = signal(false);
 
   /**
    * Motivo por el que no se consultan consumos (sin viviendas o sin contrato);
@@ -334,7 +336,7 @@ export class DashboardComponent {
         this.tarifa = t;
         this.tariffNote.set(
           t
-            ? `Tarifas de ${t.ciudad.municipio} · estrato ${t.seleccion.estrato} · tipo ${t.seleccion.cod_tipo_tarifa_aplicado}`
+            ? `${t.es_estimado ? `Tarifa estimada de ${this.mesDeFecha(this.selectedDate())} en` : 'Tarifas de'} ${t.ciudad.municipio} · estrato ${t.seleccion.estrato} · tipo ${t.seleccion.cod_tipo_tarifa_aplicado}`
             : `Sin tarifas: la comercializadora aún no ha publicado la tarifa de ${this.mesDeFecha(this.selectedDate())}.`,
         );
         this.applyTarifa();
@@ -350,6 +352,7 @@ export class DashboardComponent {
     const chart = this.insightsChart;
     const summary = this.insightsSummary;
     this.tariffAvailable.set(t != null);
+    this.tariffEstimated.set(t?.es_estimado ?? false);
 
     this.chart = chart ? { ...chart, tariffBands: t ? toTariffBands(t.precios) : [] } : chart;
     this.chartVm = this.chart ? this.buildChartView(this.chart) : null;

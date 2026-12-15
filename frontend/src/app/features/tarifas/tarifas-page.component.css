@@ -100,6 +100,13 @@
   align-items: center;
 }
 
+.tf-badge-row .tf-badge-estimada {
+  margin-left: 0.5rem;
+  border: 1px dashed currentColor;
+  background: transparent;
+  color: var(--color-warning-text);
+}
+
 .tf-badge {
   align-self: flex-start;
   border-radius: 999px;
@@ -321,6 +328,13 @@
   cursor: pointer;
 }
 
+.tf-mes-estimado {
+  background: var(--color-surface-2);
+  color: var(--color-text);
+  cursor: pointer;
+}
+
+.tf-mes-estimado:hover,
 .tf-mes-publicado:hover {
   border-color: var(--color-accent-border);
   background: var(--color-accent-soft);

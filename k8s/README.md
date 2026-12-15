@@ -148,7 +148,7 @@ Definidas en `k8s/base/cronjobs.yaml`; los scripts están en `k8s/base/cron/`. H
 | CronJob | Cuándo | Qué hace |
 |---|---|---|
 | `sincronizar-consumos` | Cada hora (minuto 5) | Toma los contratos de PostgreSQL (viviendas con contrato + comercializadora y clientes con contrato) y pide a consumption-service las lecturas de ayer y hoy. Repetir un rango no duplica lecturas. |
-| `actualizar-tarifas` | Lunes 6:00 | Para cada comercializadora activa, tariff-service descarga y procesa los PDFs de tarifas desde el mes anterior. Las tarifas existentes no se duplican. |
+| `actualizar-tarifas` | Lunes y día 1 de cada mes, 6:00 | Para cada comercializadora activa, tariff-service descarga y procesa los PDFs de tarifas desde el mes anterior. Las tarifas existentes no se duplican. Si el mes en curso no tiene tarifas publicadas ni estimadas, pide la estimación y la guarda; la oficial la reemplaza cuando se publica. |
 
 - Ver ejecuciones: `kubectl -n harmoniwatts get cronjobs,jobs` (o en Headlamp → Cargas de trabajo).
 - Ejecutar ya: `kubectl -n harmoniwatts create job --from=cronjob/sincronizar-consumos sync-manual`

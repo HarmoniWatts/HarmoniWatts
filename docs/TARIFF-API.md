@@ -137,6 +137,7 @@ Entrega la tarifa activa del cliente, incluyendo cabecera, período vigente, val
 
 **Notas**
 
+- `es_estimado`, `es_fallback`, `meses_desfase` y `estado_periodo` indican el origen: publicada del mes, estimada del mes o publicada de un mes anterior (hasta 6).
 - `estado` del período: `BORRADOR`, `PUBLICADA`, `SUPERADA`, `ANULADA`.
 - `monomia` es **opcional** (`null` cuando la tarifa no tiene valor único). Su `tipo` es `CU` (Costo Unitario) u otro concepto como `CU_BASE`, `CU_APLICADO`.
 - `valores` y `componentes` son listas (vacías si no aplican). Un cliente con solo monomía recibe `valores: []` y `monomia` con el valor.
@@ -182,6 +183,7 @@ Entrega la tarifa activa del cliente, incluyendo cabecera, período vigente, val
 **Notas**
 
 - `precios` trae 24 elementos (hora 1..24) para tarifas con franjas horarias.
+- `es_estimado` es `true` cuando el mes aún no está publicado y los precios son de su tarifa estimada. Aplica también a la ruta por contrato (3.2.1).
 - `monomia` es opcional: valor único de referencia (CU sin desglose horario). Puede venir `null`.
 - Hora 1 = 00:00–01:00; hora 24 = 23:00–24:00.
 - **Comportamiento actual:** si `precios` viene vacío (cliente solo con monomía) el endpoint responde `404`. Pendiente decidir si debe responder `200` con `precios: []` y `monomia` poblada.
@@ -344,7 +346,7 @@ Catálogo de municipios con su mercado de comercialización (filas de `mercado_z
 | `fecha` | No | `YYYY-MM-DD`. Default: hoy (`America/Bogota`). |
 | `consumo_mensual_kwh` | No | Consumo del mes en kWh. |
 
-**Respuesta `200 OK`** (`TarifaUbicacionResponse`): `fecha`, `ciudad`, `seleccion`, `tarifa`, `periodo`, `monomia`, `precios` (24 elementos como en 3.2, con `tipo_hora`) y `componentes` (como en 3.1).
+**Respuesta `200 OK`** (`TarifaUbicacionResponse`): `fecha`, `ciudad`, `seleccion`, `tarifa`, `periodo`, `monomia`, `precios` (24 elementos como en 3.2, con `tipo_hora`), `componentes` (como en 3.1) y `es_estimado`: `true` cuando el mes aún no está publicado y se devuelve su tarifa estimada.
 
 ```json
 {
@@ -363,11 +365,11 @@ Catálogo de municipios con su mercado de comercialización (filas de `mercado_z
 }
 ```
 
-**Errores:** `404` ubicación no válida o sin período publicado para la fecha; `422` parámetros inválidos.
+**Errores:** `404` ubicación no válida o sin período publicado ni estimado para la fecha; `422` parámetros inválidos.
 
 #### `GET /api/v1/tariff/ubicacion/calendario`
 
-Mismos parámetros de ubicación más `anio` (obligatorio). Devuelve los 12 meses con `publicado`, `numero_version`, `versiones`, `fecha_publicacion`, `precio_min`, `precio_max`, `precio_promedio` (del día, COP/kWh) y `monomia`.
+Mismos parámetros de ubicación más `anio` (obligatorio). Devuelve los 12 meses con `publicado`, `estimado` (sin publicar, pero con tarifa estimada), `numero_version`, `versiones`, `fecha_publicacion`, `precio_min`, `precio_max`, `precio_promedio` (del día, COP/kWh) y `monomia`.
 
 ---
 

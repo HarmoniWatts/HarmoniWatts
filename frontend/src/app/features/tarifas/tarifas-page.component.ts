@@ -132,8 +132,12 @@ export class TarifasPageComponent {
     if (u) this.cargarCalendario(u);
   }
 
+  tieneTarifa(m: MesCalendario): boolean {
+    return m.publicado || !!m.estimado;
+  }
+
   verMes(m: MesCalendario): void {
-    if (!m.publicado) return;
+    if (!this.tieneTarifa(m)) return;
     const hoy = todayYmd();
     const prefijo = `${this.anio()}-${pad(m.mes)}`;
     this.onFechaChange(hoy.startsWith(prefijo) ? hoy : `${prefijo}-01`);
@@ -199,7 +203,7 @@ export class TarifasPageComponent {
           if (err.status === 404 && permitirRespaldo) {
             this.mostrarUltimoPublicado(u);
           } else if (err.status === 404) {
-            this.error.set(`No hay tarifa publicada para ${this.describirFecha(this.fecha())}.`);
+            this.error.set(`No hay tarifa publicada ni estimada para ${this.describirFecha(this.fecha())}.`);
           } else {
             this.error.set('No se pudo consultar la tarifa. ¿Está levantado tariff-service (puerto 8006)?');
           }

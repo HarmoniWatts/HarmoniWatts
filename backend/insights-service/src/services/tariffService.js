@@ -5,7 +5,8 @@ const CACHE_TTL_MS = 30 * 60 * 1000;
 
 /**
  * Cliente de tariff-service por ubicación de la vivienda (zona, mercado, estrato).
- * Si el mes aún no está publicado usa el último mes publicado (como el frontend).
+ * Si el mes aún no está publicado, tariff-service responde con la tarifa estimada;
+ * si tampoco la hay, se usa el último mes publicado (como el frontend).
  */
 class TariffService {
   constructor() {

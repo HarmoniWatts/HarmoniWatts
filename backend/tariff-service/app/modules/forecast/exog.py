@@ -152,9 +152,13 @@ class ExogLoader:
 
         # 4. Guardar caché disco
         if self.cache_dir:
-            self.cache_dir.mkdir(parents=True, exist_ok=True)
-            path = self.cache_dir / "exog_mensual.parquet"
-            df.to_parquet(path)
+            # La caché solo ahorra llamadas: sin permiso de escritura o sin motor parquet se sigue
+            try:
+                self.cache_dir.mkdir(parents=True, exist_ok=True)
+                path = self.cache_dir / "exog_mensual.parquet"
+                df.to_parquet(path)
+            except (ImportError, OSError) as e:
+                logger.warning("[exog] caché en disco no disponible: %s", e)
             # logger.info("[exog] caché guardada: %s", path)
 
         # # logger.info("[exog] total %.1fs | shape=%s", time.perf_counter() - t_total, df.shape)
@@ -203,32 +207,29 @@ class ExogLoader:
         r = requests.post(url, json=body, timeout=XM_TIMEOUT)
         #logger.debug("[exog] XM status=%s body=%s", r.status_code, r.text[:500])
         r.raise_for_status()
-        data = r.json()
-        if not data or not isinstance(data, list):
-            return None
+        return self._parsear_xm(r.json())
 
-        df = pd.DataFrame(data)
-        if "Date" not in df.columns:
-            return None
-        df["Date"] = pd.to_datetime(df["Date"], errors="coerce")
-        df = df.dropna(subset=["Date"])
-
-        # XM devuelve Values_HourXX para hourly; Value o columnas numéricas para daily
-        hourly = [c for c in df.columns if c.startswith("Values_Hour")]
-        if hourly:
-            df["v"] = df[hourly].apply(pd.to_numeric, errors="coerce").mean(axis=1)
-        elif "Value" in df.columns:
-            df["v"] = pd.to_numeric(df["Value"], errors="coerce")
-        else:
-            num_cols = [
-                c for c in df.columns
-                if c != "Date" and pd.api.types.is_numeric_dtype(df[c])
-            ]
-            if not num_cols:
-                return None
-            df["v"] = df[num_cols].apply(pd.to_numeric, errors="coerce").mean(axis=1)
-
-        return df.groupby("Date")["v"].mean()
+    @staticmethod
+    def _parsear_xm(data: dict) -> pd.Series | None:
+        """
+        Promedio diario de una respuesta de XM:
+            {"Items": [{"Date": "2026-12-01", "HourlyEntities": [{"Values": {"Hour01": "797.2", ...}}]}]}
+        En las métricas diarias la lista es "DailyEntities" y el dato viene en "Value".
+        """
+        valores: dict[pd.Timestamp, float] = {}
+        for item in (data or {}).get("Items") or []:
+            entidades = item.get("HourlyEntities") or item.get("DailyEntities") or []
+            numeros: list[float] = []
+            for entidad in entidades:
+                horas = entidad.get("Values")
+                crudos = (
+                    [v for k, v in horas.items() if k.startswith("Hour")]
+                    if horas else [entidad.get("Value")]
+                )
+                numeros += [float(v) for v in crudos if v not in (None, "")]
+            if numeros:
+                valores[pd.Timestamp(item["Date"])] = sum(numeros) / len(numeros)
+        return pd.Series(valores, dtype=float).sort_index() if valores else None
 
     # ------------------------------------------------------------------
     # TRM (datos.gov.co)

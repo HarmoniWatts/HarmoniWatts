@@ -52,6 +52,11 @@
           <app-info-tip [termino]="g.subsistencia" [alignLeft]="true" />
         </span>
       </div>
+      @if (t.es_estimado) {
+        <p class="tf-nota" role="status">
+          La tarifa de {{ nombreMes(t.periodo.mes) }} {{ t.periodo.anio }} aún no está publicada; estos precios son una estimación.
+        </p>
+      }
       @if (t.seleccion.nota) {
         <p class="tf-nota">{{ t.seleccion.nota }}</p>
       }
@@ -67,6 +72,10 @@
               <span class="tf-badge-row">
                 <span class="tf-badge" [ngClass]="tipoClase(a.type)">{{ a.label }}</span>
                 <app-info-tip [termino]="g.franjas" />
+                @if (t.es_estimado) {
+                  <span class="tf-badge tf-badge-estimada">Tarifa estimada</span>
+                  <app-info-tip [termino]="g.tarifaEstimada" />
+                }
               </span>
               <div class="tf-actual-precio">
                 {{ formatCop(a.energyPriceCopPerKwh) }}
@@ -83,7 +92,7 @@
           }
           <dl class="tf-datos">
             <div><dt>Período <app-info-tip [termino]="g.periodo" /></dt><dd>{{ nombreMes(t.periodo.mes) }} {{ t.periodo.anio }} · v{{ t.periodo.numero_version }}</dd></div>
-            <div><dt>Publicada</dt><dd>{{ t.periodo.fecha_publicacion ?? '—' }}</dd></div>
+            <div><dt>Publicada</dt><dd>{{ t.es_estimado ? 'Aún no (estimada)' : (t.periodo.fecha_publicacion ?? '—') }}</dd></div>
             <div><dt>Costo unitario (CU) <app-info-tip [termino]="g.costoUnitario" /></dt><dd>{{ formatCop(t.monomia?.valor) }} COP/kWh</dd></div>
             @if (resumenPrecios(); as r) {
               <div>
@@ -202,18 +211,23 @@
               type="button"
               class="tf-mes"
               [class.tf-mes-publicado]="m.publicado"
+              [class.tf-mes-estimado]="m.estimado"
               [class.tf-mes-sel]="esMesSeleccionado(m)"
               [class.tf-mes-hoy]="esMesActual(m)"
-              [disabled]="!m.publicado"
+              [disabled]="!tieneTarifa(m)"
               (click)="verMes(m)"
-              [attr.title]="m.publicado ? 'Ver la tarifa de ' + nombreMes(m.mes) : 'Sin tarifa publicada'"
+              [attr.title]="tieneTarifa(m) ? 'Ver la tarifa ' + (m.estimado ? 'estimada ' : '') + 'de ' + nombreMes(m.mes) : 'Sin tarifa publicada'"
             >
               <span class="tf-mes-nombre">{{ meses[m.mes - 1] }}</span>
-              @if (m.publicado) {
+              @if (tieneTarifa(m)) {
                 <span class="tf-mes-precio tabular-nums">{{ formatCop(m.precio_promedio, 0) }}</span>
                 <span class="tf-mes-rango tabular-nums">{{ formatCop(m.precio_min, 0) }}–{{ formatCop(m.precio_max, 0) }}</span>
                 <span class="tf-mes-meta">
-                  v{{ m.numero_version }}@if (m.versiones > 1) { · {{ m.versiones }} versiones }
+                  @if (m.estimado) {
+                    Estimada
+                  } @else {
+                    v{{ m.numero_version }}@if (m.versiones > 1) { · {{ m.versiones }} versiones }
+                  }
                 </span>
               } @else {
                 <span class="tf-mes-meta">Sin publicar</span>

@@ -1127,3 +1127,15 @@
 .dash-empty-link {
   text-decoration: none;
 }
+
+.dash-tag-estimada {
+  display: inline-flex;
+  align-items: center;
+  margin-top: 0.35rem;
+  padding: 0.1rem 0.5rem;
+  border: 1px dashed currentColor;
+  border-radius: 999px;
+  font-size: 0.7rem;
+  font-weight: 600;
+  color: var(--color-warning-text);
+}

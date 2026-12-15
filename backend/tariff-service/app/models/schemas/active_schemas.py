@@ -132,6 +132,10 @@ class TarifaActivaResponse(BaseModel):
     monomia: Optional[MonomiaInfo] = Field(None, description="Información de la monomía (si aplica)")
     valores: List[ValorFranja] = Field(default_factory=list, description="Valores por franja horaria")
     componentes: List[ComponenteCU] = Field(default_factory=list, description="Componentes del CU")
+    es_estimado: bool = Field(False, description="True si el mes no está publicado y se usa la tarifa estimada")
+    es_fallback: bool = Field(False, description="True si se usa la tarifa publicada de un mes anterior")
+    meses_desfase: int = Field(0, ge=0, description="Meses de antigüedad de la tarifa cuando es_fallback")
+    estado_periodo: Optional[str] = Field(None, description="PUBLICADA o BORRADOR_ESTIMADA")
 
 
 # =====================================================
@@ -210,6 +214,7 @@ class PreciosDiaResponse(BaseModel):
             "Presente solo cuando modo_tarifa es MONOMIA o MIXTO."
         )
     )
+    es_estimado: bool = Field(False, description="True si el mes no está publicado y se usa la tarifa estimada")
     
 class PrecioHora(BaseModel):
     """Precio de una hora específica."""

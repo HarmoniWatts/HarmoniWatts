@@ -58,11 +58,15 @@ export interface TarifaUbicacionResponse {
   monomia: { valor: number; unidad: string; tipo: string } | null;
   precios: PrecioHora[];
   componentes: { cod_componente: string; valor: number }[];
+  /** El mes aún no está publicado: los precios son una estimación. */
+  es_estimado?: boolean;
 }
 
 export interface MesCalendario {
   mes: number;
   publicado: boolean;
+  /** Sin publicar, pero con tarifa estimada. */
+  estimado?: boolean;
   numero_version: number | null;
   versiones: number;
   fecha_publicacion: string | null;
