@@ -30,6 +30,8 @@ El Release 3 llega hasta el Sprint 9. No se vincula ninguna otra historia a esta
 | Sprint 9 | HAR-18, HAR-30, HAR-34, HAR-35, HAR-36, HAR-37, HAR-40, HAR-41 | 23 | Pendiente |
 | **Total** | 17 historias | **69** | 46 SP certificados |
 
+Las épicas HAR-54, HAR-56 y HAR-57 no llevan la versión Release 3, porque incluyen historias que no se van a trabajar. Sus historias de los Sprints 8 y 9 sí la llevan.
+
 ### Alcance del Sprint 9 (14 – 28 dic 2026)
 
 Puntos reestimados por Christian Rosero el 15 de diciembre: el sprint pasa de 35 a 23 SP, porque buena parte del backend ya se entregó con HAR-29. Se trabaja en este orden:
