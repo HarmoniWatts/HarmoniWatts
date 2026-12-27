@@ -25,6 +25,36 @@ class OptimizationService {
       return null;
     }
   }
+
+  /**
+   * Recomendaciones guardadas hoy para la vivienda, con su id (aceptar / rechazar), en cualquier estado.
+   * null si no hay acceso o el servicio falla; [] si el cálculo diario aún no generó ninguna.
+   */
+  async getRecomendaciones(acceso) {
+    if (!acceso?.idVivienda || !acceso?.authorization) return null;
+    try {
+      const { data } = await this.client.get(`/api/v1/optimization/viviendas/${acceso.idVivienda}/recomendaciones`, {
+        headers: { Authorization: acceso.authorization },
+      });
+      return Array.isArray(data) ? data : null;
+    } catch (e) {
+      console.error('Recomendaciones no disponibles:', e.message);
+      return null;
+    }
+  }
+
+  /**
+   * Registra la decisión del usuario (accion: 'aceptar' | 'rechazar') en optimization-service.
+   * Propaga el error de axios: el controlador traduce su estado HTTP.
+   */
+  async decidir(acceso, idRecomendacion, accion, motivo) {
+    const ruta = `/api/v1/optimization/viviendas/${acceso.idVivienda}/recomendaciones/${idRecomendacion}/${accion}`;
+    const { data } = await this.client.post(ruta, null, {
+      headers: { Authorization: acceso.authorization },
+      params: motivo ? { motivo } : undefined,
+    });
+    return data;
+  }
 }
 
 export default OptimizationService;
