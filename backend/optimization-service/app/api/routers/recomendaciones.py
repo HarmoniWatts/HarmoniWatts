@@ -1,5 +1,6 @@
 from fastapi import APIRouter, Depends
 
+from app.domain.alcance import Alcance
 from app.api.deps import (
     get_recomendaciones_service,
     get_decisiones_service,
@@ -21,24 +22,24 @@ async def listar(
 # como id_recomendacion y la petición responde 422.
 @router.post("/{no_contrato}/{cod_retail}/lote/aceptar")
 async def aceptar_lote(no_contrato: str, cod_retail: str, ids: list[int], service=Depends(get_decisiones_service)):
-    return await service.aceptar_lote(no_contrato, cod_retail, ids)
+    return await service.aceptar_lote(Alcance.contrato(no_contrato, cod_retail), ids)
 
 
 @router.post("/{no_contrato}/{cod_retail}/{id_recomendacion}/aceptar")
 async def aceptar(no_contrato: str, cod_retail: str, id_recomendacion: int, service=Depends(get_decisiones_service)):
-    return await service.aceptar(no_contrato, cod_retail, id_recomendacion)
+    return await service.aceptar(Alcance.contrato(no_contrato, cod_retail), id_recomendacion)
 
 
 @router.post("/{no_contrato}/{cod_retail}/{id_recomendacion}/rechazar")
 async def rechazar(no_contrato: str, cod_retail: str, id_recomendacion: int, motivo: str | None = None, service=Depends(get_decisiones_service)):
-    return await service.rechazar(no_contrato, cod_retail, id_recomendacion, motivo)
+    return await service.rechazar(Alcance.contrato(no_contrato, cod_retail), id_recomendacion, motivo)
 
 
 @router.post("/{no_contrato}/{cod_retail}/{id_recomendacion}/ajustar")
 async def ajustar(no_contrato: str, cod_retail: str, id_recomendacion: int, hora: str, service=Depends(get_decisiones_service)):
-    return await service.ajustar(no_contrato, cod_retail, id_recomendacion, hora)
+    return await service.ajustar(Alcance.contrato(no_contrato, cod_retail), id_recomendacion, hora)
 
 
 @router.get("/{no_contrato}/{cod_retail}/{id_recomendacion}/simulacion")
 async def simular(no_contrato: str, cod_retail: str, id_recomendacion: int, hora: str, service=Depends(get_recomendaciones_service)):
-    return await service.simular(no_contrato, cod_retail, id_recomendacion, hora)
+    return await service.simular(Alcance.contrato(no_contrato, cod_retail), id_recomendacion, hora)
