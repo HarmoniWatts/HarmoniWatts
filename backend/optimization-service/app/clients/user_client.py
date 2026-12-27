@@ -81,31 +81,40 @@ class UserClient:
     # ------------------------------------------------------------------
     # Contexto de una vivienda para las ventanas de oportunidad (HAR-29)
     # ------------------------------------------------------------------
+    async def _get_usuario(self, base: str, ruta: str, authorization: str):
+        """GET a /api/v1/viviendas{ruta} con el token del usuario: las APIs validan el JWT y la propiedad."""
+        r = await self.http.get(f"{base}/api/v1/viviendas{ruta}", headers={"Authorization": authorization})
+        if r.status_code in (401, 403):
+            raise UnauthorizedError("Sesión inválida o vencida")
+        if r.status_code == 404:
+            raise NotFoundError("Vivienda no encontrada")
+        r.raise_for_status()
+        return r.json()
+
+    @staticmethod
+    def _buscar(viviendas: list[dict], id_vivienda: int) -> dict:
+        vivienda = next((v for v in viviendas if v["id"] == id_vivienda), None)
+        if vivienda is None:
+            raise NotFoundError("Vivienda no encontrada")
+        return vivienda
+
+    async def vivienda_usuario(self, id_vivienda: int, authorization: str) -> dict:
+        """La vivienda si es del usuario del token; si no, NotFoundError (no se revela si existe)."""
+        return self._buscar(await self._get_usuario(settings.VIVIENDA_API_URL, "", authorization), id_vivienda)
+
     async def contexto_usuario(self, id_vivienda: int, authorization: str):
         """(vivienda, bloques de confort, electrodomésticos) con el token del usuario.
 
         Las APIs comprueban que la vivienda sea suya; si no lo es, NotFoundError.
         """
-        headers = {"Authorization": authorization}
-
-        async def get(base: str, ruta: str):
-            r = await self.http.get(f"{base}/api/v1/viviendas{ruta}", headers=headers)
-            if r.status_code in (401, 403):
-                raise UnauthorizedError("Sesión inválida o vencida")
-            if r.status_code == 404:
-                raise NotFoundError("Vivienda no encontrada")
-            r.raise_for_status()
-            return r.json()
-
         viviendas, confort, estimacion = await asyncio.gather(
-            get(settings.VIVIENDA_API_URL, ""),
-            get(settings.VIVIENDA_API_URL, f"/{id_vivienda}/confort"),
-            get(settings.ELECTRODOMESTICOS_API_URL, f"/{id_vivienda}/electrodomesticos/estimacion"),
+            self._get_usuario(settings.VIVIENDA_API_URL, "", authorization),
+            self._get_usuario(settings.VIVIENDA_API_URL, f"/{id_vivienda}/confort", authorization),
+            self._get_usuario(
+                settings.ELECTRODOMESTICOS_API_URL, f"/{id_vivienda}/electrodomesticos/estimacion", authorization
+            ),
         )
-        vivienda = next((v for v in viviendas if v["id"] == id_vivienda), None)
-        if vivienda is None:
-            raise NotFoundError("Vivienda no encontrada")
-        return vivienda, confort["bloques"], estimacion["electrodomesticos"]
+        return self._buscar(viviendas, id_vivienda), confort["bloques"], estimacion["electrodomesticos"]
 
     async def listar_viviendas(self) -> list[dict]:
         """Viviendas con ubicación tarifaria: [{vivienda, bloques}] (cálculo diario)."""

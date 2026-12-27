@@ -49,8 +49,9 @@ app = FastAPI(title="optimization-service", version="1.0.0", lifespan=lifespan)
 app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()],
-    allow_methods=["GET"],
-    allow_headers=["Authorization"],
+    # POST: decisiones del usuario sobre sus recomendaciones (aceptar, rechazar, ajustar, lote)
+    allow_methods=["GET", "POST"],
+    allow_headers=["Authorization", "Content-Type"],
 )
 
 PREFIJO = "/api/v1/optimization"

@@ -28,8 +28,10 @@ def _servicio(http: HTTPClient, db, mongo: MongoRepo) -> VentanasService:
 async def recalcular_contrato(no_contrato: str, cod_retail: str) -> dict:
     http, db, mongo = HTTPClient(), SessionLocal(), MongoRepo()
     try:
-        ventanas = await _servicio(http, db, mongo).calcular(no_contrato, cod_retail)
-        recos = await RecomendacionesService(OptimizationRepo(db, mongo), mongo).generar(no_contrato, cod_retail)
+        servicio = _servicio(http, db, mongo)
+        c = await servicio.vivienda_de_contrato(no_contrato, cod_retail)
+        ventanas = await servicio.calcular_vivienda(c["vivienda"], c["bloques"])
+        recos = await RecomendacionesService(OptimizationRepo(db, mongo), mongo).generar(c["vivienda"])
         return {
             "no_contrato": no_contrato,
             "cod_retail": cod_retail,
@@ -51,10 +53,8 @@ async def recalcular_todos() -> dict:
             db = SessionLocal()
             try:
                 await _servicio(http, db, mongo).calcular_vivienda(v, c["bloques"])
-                if v.get("numeroContrato") and v.get("codComercializadora"):
-                    await RecomendacionesService(OptimizationRepo(db, mongo), mongo).generar(
-                        v["numeroContrato"], v["codComercializadora"]
-                    )
+                # También sin contrato: las rutas del usuario trabajan por vivienda
+                await RecomendacionesService(OptimizationRepo(db, mongo), mongo).generar(v)
                 ok += 1
             except Exception as exc:
                 logger.exception("Falló el cálculo de la vivienda %s", v["id"])

@@ -1,9 +1,25 @@
 # api/routers/viviendas.py
-from fastapi import APIRouter, Depends, Path
+"""
+Rutas del usuario (frontend e insights-service): se identifican por vivienda y llevan el JWT del
+usuario. vivienda_del_usuario comprueba con vivienda-api que la vivienda sea suya (401 / 404).
+Las rutas por contrato (oportunidades, recomendaciones, decisiones…) son solo entre servicios.
+"""
+from datetime import date
 
-from app.api.deps import get_ranking_service, token_usuario
+from fastapi import APIRouter, Body, Depends, Path, Query
 
-router = APIRouter(prefix="/viviendas", tags=["Oportunidades de la vivienda"])
+from app.api.deps import (
+    get_decisiones_service,
+    get_ranking_service,
+    get_recomendaciones_service,
+    token_usuario,
+    vivienda_del_usuario,
+)
+from app.domain.alcance import Alcance
+
+router = APIRouter(prefix="/viviendas", tags=["Rutas del usuario"])
+
+HORA = Query(pattern=r"^([01]\d|2[0-3]):[0-5]\d$", description="HH:MM")
 
 
 @router.get("/{id_vivienda}/oportunidades")
@@ -14,3 +30,77 @@ async def oportunidades(
 ):
     """Ranking de ventanas de oportunidad de una vivienda del usuario (HAR-29)."""
     return await service.ranking_usuario(id_vivienda, authorization)
+
+
+@router.get("/{id_vivienda}/recomendaciones")
+async def recomendaciones(
+    id_vivienda: int = Depends(vivienda_del_usuario),
+    fecha: date | None = Query(None, description="YYYY-MM-DD; por defecto, hoy"),
+    estado: str | None = Query(None, pattern="^(pendiente|aplicada|descartada)$"),
+    service=Depends(get_recomendaciones_service),
+):
+    """Recomendaciones guardadas del día, con su id_recomendacion y la decisión si la hay (HAR-34)."""
+    return await service.listar_vivienda(id_vivienda, fecha, estado)
+
+
+# Antes que /{id_recomendacion}/…: si no, «lote» se toma como id_recomendacion
+@router.post("/{id_vivienda}/recomendaciones/lote/aceptar")
+async def aceptar_lote(
+    id_vivienda: int = Depends(vivienda_del_usuario),
+    ids: list[int] = Body(min_length=1, max_length=50),
+    service=Depends(get_decisiones_service),
+):
+    """Acepta varias recomendaciones; el resultado viene por cada una (HAR-37)."""
+    return await service.aceptar_lote(Alcance.vivienda(id_vivienda), ids)
+
+
+@router.post("/{id_vivienda}/recomendaciones/{id_recomendacion}/aceptar")
+async def aceptar(
+    id_recomendacion: int = Path(ge=1),
+    id_vivienda: int = Depends(vivienda_del_usuario),
+    service=Depends(get_decisiones_service),
+):
+    """HAR-35."""
+    return await service.aceptar(Alcance.vivienda(id_vivienda), id_recomendacion)
+
+
+@router.post("/{id_vivienda}/recomendaciones/{id_recomendacion}/rechazar")
+async def rechazar(
+    id_recomendacion: int = Path(ge=1),
+    motivo: str | None = Query(None, max_length=255),
+    id_vivienda: int = Depends(vivienda_del_usuario),
+    service=Depends(get_decisiones_service),
+):
+    """HAR-35. motivo es opcional."""
+    return await service.rechazar(Alcance.vivienda(id_vivienda), id_recomendacion, motivo)
+
+
+@router.post("/{id_vivienda}/recomendaciones/{id_recomendacion}/ajustar")
+async def ajustar(
+    id_recomendacion: int = Path(ge=1),
+    hora: str = HORA,
+    id_vivienda: int = Depends(vivienda_del_usuario),
+    service=Depends(get_decisiones_service),
+):
+    """HAR-36. Acepta la recomendación a la hora elegida por el usuario."""
+    return await service.ajustar(Alcance.vivienda(id_vivienda), id_recomendacion, hora)
+
+
+@router.get("/{id_vivienda}/recomendaciones/{id_recomendacion}/simulacion")
+async def simulacion(
+    id_recomendacion: int = Path(ge=1),
+    hora: str = HORA,
+    id_vivienda: int = Depends(vivienda_del_usuario),
+    service=Depends(get_recomendaciones_service),
+):
+    """HAR-36. Hoy solo valida la hora: no recalcula el ahorro."""
+    return await service.simular(Alcance.vivienda(id_vivienda), id_recomendacion, hora)
+
+
+@router.get("/{id_vivienda}/decisiones")
+async def decisiones(
+    id_vivienda: int = Depends(vivienda_del_usuario),
+    service=Depends(get_decisiones_service),
+):
+    """Historial de decisiones de la vivienda, de la más reciente a la más antigua (HAR-41)."""
+    return await service.listar(Alcance.vivienda(id_vivienda))

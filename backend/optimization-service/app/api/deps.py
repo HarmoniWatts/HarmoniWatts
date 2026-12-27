@@ -1,6 +1,6 @@
 import secrets
 
-from fastapi import Depends, Header
+from fastapi import Depends, Header, Path
 from sqlalchemy.orm import Session
 
 from app.config import settings
@@ -41,6 +41,16 @@ async def get_http_client():
         yield http
     finally:
         await http.close()
+
+
+async def vivienda_del_usuario(
+    id_vivienda: int = Path(ge=1),
+    authorization: str = Depends(token_usuario),
+    http: HTTPClient = Depends(get_http_client),
+) -> int:
+    """id de la vivienda, después de comprobar con vivienda-api que es del usuario del token (401 / 404)."""
+    await UserClient(http).vivienda_usuario(id_vivienda, authorization)
+    return id_vivienda
 
 
 def get_ranking_service(http: HTTPClient = Depends(get_http_client)) -> VentanasService:

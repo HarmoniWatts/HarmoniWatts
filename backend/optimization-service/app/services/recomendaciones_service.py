@@ -1,3 +1,8 @@
+from datetime import date, datetime
+from zoneinfo import ZoneInfo
+
+from app.config import settings
+from app.domain.alcance import Alcance
 from app.domain.models import Recomendacion
 from app.services.ventanas_service import ahora_local
 
@@ -7,24 +12,23 @@ class RecomendacionesService:
         self.repo = repo
         self.mongo = mongo
 
-    async def generar(self, no_contrato: str, cod_retail: str):
+    async def generar(self, vivienda: dict):
         """
-        Convierte las ventanas de hoy en recomendaciones. Reemplaza las
-        pendientes del día para no duplicarlas al recalcular.
+        Convierte las ventanas de hoy de la vivienda en recomendaciones. Reemplaza las
+        pendientes del día para no duplicarlas al recalcular. El contrato es opcional:
+        las rutas del usuario trabajan por vivienda.
         """
+        id_vivienda = vivienda["id"]
         hoy = ahora_local().date()
-        decididos = self.repo.electros_decididos(no_contrato, cod_retail, hoy)
-        ventanas = [
-            v for v in self.repo.listar_ventanas(no_contrato, cod_retail, fecha=hoy)
-            if v.id_electro not in decididos
-        ]
-        self.repo.delete_recomendaciones_pendientes(no_contrato, cod_retail, hoy)
+        decididos = self.repo.electros_decididos(id_vivienda, hoy)
+        ventanas = [v for v in self.repo.listar_ventanas_vivienda(id_vivienda, hoy) if v.id_electro not in decididos]
+        self.repo.delete_recomendaciones_pendientes(id_vivienda, hoy)
         recomendaciones = []
         for v in ventanas:
             recomendacion = Recomendacion(
-                no_contrato=no_contrato,
-                cod_comercializadora=cod_retail,
-                id_vivienda=v.id_vivienda,
+                no_contrato=vivienda.get("numeroContrato"),
+                cod_comercializadora=vivienda.get("codComercializadora"),
+                id_vivienda=id_vivienda,
                 id_electro=v.id_electro,
                 fecha_propuesta=v.fecha_calculo,
                 hora_inicio_sugerida=v.hora_inicio,
@@ -47,17 +51,17 @@ class RecomendacionesService:
         )
         return [self._to_dict(r) for r in recomendaciones]
 
-    async def simular(
-        self,
-        no_contrato: str,
-        cod_retail: str,
-        id_recomendacion: int,
-        hora: str,
-    ):
-        recomendacion = self.repo.db.get(Recomendacion, id_recomendacion)
+    async def listar_vivienda(self, id_vivienda: int, fecha: date | None = None, estado: str | None = None):
+        """Recomendaciones del día de la vivienda, con su id para aceptar, rechazar o ajustar."""
+        fecha = fecha or ahora_local().date()
+        filas = self.repo.listar_recomendaciones_vivienda(id_vivienda, fecha, estado)
+        return [self._to_dict_usuario(r, v, d) for r, v, d in filas]
+
+    async def simular(self, alcance: Alcance, id_recomendacion: int, hora: str):
+        recomendacion = self.repo.get_recomendacion(id_recomendacion)
         if recomendacion is None:
             return {"valida": False, "error": "Recomendacion no encontrada"}
-        if not recomendacion.no_contrato == no_contrato or recomendacion.cod_comercializadora != cod_retail:
+        if not alcance.incluye(recomendacion):
             return {"valida": False, "error": "Recomendacion no pertenece al contrato"}
         try:
             hour = int(hora.split(":")[0])
@@ -84,4 +88,21 @@ class RecomendacionesService:
             "impacto_confort": recomendacion.impacto_confort,
             "prioridad": recomendacion.prioridad,
             "estado": recomendacion.estado,
+        }
+
+    @classmethod
+    def _to_dict_usuario(cls, r: Recomendacion, ventana, decision) -> dict:
+        inicio = datetime.combine(r.fecha_propuesta, r.hora_inicio_sugerida, tzinfo=ZoneInfo(settings.TZ))
+        return cls._to_dict(r) | {
+            "inicio": inicio.isoformat(),
+            "nombre_electro": ventana.nombre_electro if ventana else None,
+            "hora_actual": ventana.hora_actual.strftime("%H:%M") if ventana else None,
+            "ahorro_mensual_cop": float(ventana.ahorro_mensual_cop or 0) if ventana else None,
+            "ahorro_pct": float(ventana.ahorro_pct or 0) if ventana else None,
+            "decision": None if decision is None else {
+                "decision": decision.decision,
+                "fecha_decision": decision.fecha_decision.isoformat() if decision.fecha_decision else None,
+                "hora_ajustada": decision.hora_ajustada.strftime("%H:%M") if decision.hora_ajustada else None,
+                "motivo_rechazo": decision.motivo_rechazo,
+            },
         }
