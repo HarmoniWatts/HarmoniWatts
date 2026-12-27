@@ -115,3 +115,4 @@ k8s/.generated/
 .classpath
 .project
 .settings/
+.claude/

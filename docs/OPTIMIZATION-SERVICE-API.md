@@ -20,7 +20,7 @@ Swagger está disponible en `/docs` y el esquema OpenAPI generado por FastAPI en
 | Base URL | `http://<host>:8008` (puerto de `uvicorn` en el `Dockerfile`) |
 | Prefijo de la API | `/api/v1/optimization` |
 | Formato | JSON (`application/json`) |
-| Autenticación | `/viviendas/{id}/oportunidades`: `Authorization: Bearer` del usuario. Todas las demás rutas: `X-Service-Token` (solo entre servicios; no se publican en el Ingress). Sin credencial válida responden `401`. |
+| Autenticación | Rutas `/viviendas/{id}/...`: `Authorization: Bearer` del usuario (se comprueba en `vivienda-api` que la vivienda sea suya). Todas las demás rutas: `X-Service-Token` (solo entre servicios; no se publican en el Ingress). Sin credencial válida responden `401`. |
 | Identificación del cliente | Por vivienda en la ruta del usuario. En las demás, por contrato: `{no_contrato}/{cod_retail}`, donde `cod_retail` es el código de la comercializadora (`cod_comercializadora`). |
 | Horas | `"HH:MM"` en hora local de Bogotá (`America/Bogota`). |
 | Fechas | `"YYYY-MM-DD"`. "Hoy" es la fecha del servidor. |
@@ -48,6 +48,11 @@ Todas las rutas llevan el prefijo `/api/v1/optimization`.
 | Método | Ruta | Propósito | Llama a otros servicios |
 |---|---|---|---|
 | GET | `/viviendas/{id}/oportunidades` | Ranking de la vivienda del usuario, calculado en el momento (§3.0). | Sí |
+| GET | `/viviendas/{id}/recomendaciones` | Recomendaciones guardadas de la vivienda, con su decisión (§6.7). | Sí (vivienda-api) |
+| POST | `/viviendas/{id}/recomendaciones/{id_recomendacion}/aceptar` · `rechazar` · `ajustar` | Decisión del usuario (§6.7). | Sí (vivienda-api) |
+| GET | `/viviendas/{id}/recomendaciones/{id_recomendacion}/simulacion` | Valida una hora alternativa (§6.7). | Sí (vivienda-api) |
+| POST | `/viviendas/{id}/recomendaciones/lote/aceptar` | Acepta varias (§6.7). | Sí (vivienda-api) |
+| GET | `/viviendas/{id}/decisiones` | Historial de decisiones de la vivienda (§6.7). | Sí (vivienda-api) |
 | GET | `/oportunidades/{no_contrato}/{cod_retail}` | Ranking de ventanas de oportunidad guardadas. | No |
 | POST | `/oportunidades/{no_contrato}/{cod_retail}/recalcular` | Recalcula ventanas y recomendaciones del contrato. | Sí |
 | GET | `/periodos-criticos/{no_contrato}/{cod_retail}` | Franjas de precio crítico de hoy. | Sí |
@@ -346,6 +351,32 @@ Acepta varias recomendaciones. Cada una se procesa por separado: si una falla, l
 ]
 ```
 
+### 6.7. Rutas del usuario (`/viviendas/{id}/...`)
+
+Las mismas operaciones de §6 y §7.2, pero autenticadas con el JWT del usuario y referidas a su vivienda. Las usan el frontend e `insights-service` (`POST /api/v1/recommendations/{id}/apply|dismiss`). Las recomendaciones se generan por vivienda en el cálculo diario, también para viviendas sin contrato (`no_contrato` nulo).
+
+| Método | Ruta | Parámetros |
+|---|---|---|
+| GET | `/viviendas/{id}/recomendaciones` | `fecha` (opcional, hoy por defecto), `estado` (`pendiente` \| `aplicada` \| `descartada`) |
+| POST | `/viviendas/{id}/recomendaciones/{id_recomendacion}/aceptar` | — |
+| POST | `/viviendas/{id}/recomendaciones/{id_recomendacion}/rechazar` | `motivo` (query, máx. 255) |
+| POST | `/viviendas/{id}/recomendaciones/{id_recomendacion}/ajustar` | `hora` (query, `HH:MM`) |
+| GET | `/viviendas/{id}/recomendaciones/{id_recomendacion}/simulacion` | `hora` (query, `HH:MM`) |
+| POST | `/viviendas/{id}/recomendaciones/lote/aceptar` | body: lista de ids (1–50) |
+| GET | `/viviendas/{id}/decisiones` | — |
+
+Cada recomendación de `GET /viviendas/{id}/recomendaciones` trae, además de los campos de §6.1: `inicio` (fecha-hora ISO con zona, p. ej. `"2026-12-14T23:00:00-05:00"`), `nombre_electro`, `hora_actual`, `ahorro_mensual_cop`, `ahorro_pct` y `decision` (`{ decision, fecha_decision, hora_ajustada, motivo_rechazo }` o `null`).
+
+| HTTP | Cuándo |
+|---|---|
+| `401` | Falta el token o no es válido. |
+| `404` | La vivienda no es del usuario, o la recomendación es de otra vivienda. |
+| `422` | Hora con formato inválido, `estado` desconocido o lote vacío / de más de 50. |
+
+Los eventos `recomendacion.aceptada|rechazada|ajustada` incluyen `id_vivienda` además del contrato.
+
+CORS: el servicio acepta `GET` y `POST` con las cabeceras `Authorization` y `Content-Type`.
+
 ---
 
 ## 7. Plan horario y decisiones
@@ -403,7 +434,7 @@ Historial de decisiones del contrato, de la más reciente a la más antigua.
 
 ### 8.1. Servicios que consume
 
-| Servicio | Endpoint | Autenticación | `/viviendas/{id}/oportunidades`: `Authorization: Bearer` del usuario. Todas las demás rutas: `X-Service-Token` (solo entre servicios; no se publican en el Ingress). Sin credencial válida responden `401`. |
+| Servicio | Endpoint | Autenticación | Si falla |
 |---|---|---|---|
 | `vivienda-api` | `GET /api/v1/viviendas` y `/{id}/confort` | Token del usuario | `502` |
 | `electrodomesticos-api` | `GET /api/v1/viviendas/{id}/electrodomesticos/estimacion` | Token del usuario | `502` |
