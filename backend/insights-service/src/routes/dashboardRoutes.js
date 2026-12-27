@@ -194,8 +194,44 @@ router.get('/dashboard/recommendations', getRecommendations);
 
 router.get('/dashboard/appliances/top', getAppliancesTop);
 
+/**
+ * @openapi
+ * /api/v1/recommendations/{id}/apply:
+ *   post:
+ *     tags: [Dashboard]
+ *     summary: Acepta una recomendación (HAR-35)
+ *     description: >
+ *       Con id numérico (recomendación guardada) se registra en optimization-service con el token del
+ *       usuario; exige idVivienda. Con id de texto (consejo general) se confirma sin persistir.
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: string } }
+ *       - { in: query, name: idVivienda, schema: { type: integer } }
+ *     responses:
+ *       200: { description: "{ ok, id, action, persisted }" }
+ *       400: { description: Falta idVivienda o el token (MISSING_VIVIENDA) }
+ *       401: { description: Token inválido }
+ *       404: { description: La recomendación o la vivienda no son del usuario }
+ *       502: { description: optimization-service no disponible }
+ */
 router.post('/recommendations/:id/apply', postRecommendationApply);
 
+/**
+ * @openapi
+ * /api/v1/recommendations/{id}/dismiss:
+ *   post:
+ *     tags: [Dashboard]
+ *     summary: Rechaza una recomendación (HAR-35)
+ *     parameters:
+ *       - { in: path, name: id, required: true, schema: { type: string } }
+ *       - { in: query, name: idVivienda, schema: { type: integer } }
+ *       - { in: query, name: motivo, schema: { type: string, maxLength: 255 } }
+ *     responses:
+ *       200: { description: "{ ok, id, action, persisted }" }
+ *       400: { description: Falta idVivienda o el token (MISSING_VIVIENDA) }
+ *       401: { description: Token inválido }
+ *       404: { description: La recomendación o la vivienda no son del usuario }
+ *       502: { description: optimization-service no disponible }
+ */
 router.post('/recommendations/:id/dismiss', postRecommendationDismiss);
 
 export default router;
