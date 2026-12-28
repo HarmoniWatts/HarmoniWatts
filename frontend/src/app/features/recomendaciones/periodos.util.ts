@@ -12,7 +12,14 @@ export interface PeriodosCriticos {
   fecha: string;
   disponible: boolean;
   motivo: 'SIN_UBICACION' | 'SIN_TARIFA' | null;
-  tarifa: { mes: string; vigente: boolean; precioMin: number; precioMax: number; precioPromedio: number } | null;
+  tarifa: {
+    mes: string;
+    vigente: boolean;
+    estimada?: boolean;
+    precioMin: number;
+    precioMax: number;
+    precioPromedio: number;
+  } | null;
   precios?: number[];
   periodos: PeriodoCritico[];
 }

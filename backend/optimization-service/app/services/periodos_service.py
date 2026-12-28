@@ -63,6 +63,7 @@ class PeriodosService:
             "disponible": True,
             "tarifa": {
                 "mes": tarifa["mes"],
+                "estimada": tarifa.get("estimada", False),
                 "vigente": tarifa["mes"] == fecha.strftime("%Y-%m"),
                 "precioMin": round(min(precios), 2),
                 "precioMax": round(max(precios), 2),

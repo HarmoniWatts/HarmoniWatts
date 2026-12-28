@@ -92,7 +92,36 @@ async def test_tarifa_usa_el_ultimo_mes_publicado():
         return httpx.Response(200, json={"precios": precios})
 
     t = await TariffClient(http(handler)).get_tarifa_ubicacion(2, "CALI", 3, date(2026, 12, 14))
-    assert t == {"mes": "2026-10", "precios": PRECIOS}
+    assert t == {"mes": "2026-10", "precios": PRECIOS, "estimada": False}
+
+
+async def test_tarifa_estimada_se_guarda_poco_y_la_publicada_la_reemplaza(monkeypatch):
+    """La estimada (mes sin publicar) dura 5 min en caché; al publicarse el mes se usan sus precios."""
+    publicada = {"si": False}
+
+    def handler(req):
+        precio = 930.0 if publicada["si"] else 850.0
+        precios = [{"hora": h + 1, "tipo_hora": "MEDIA", "precio": precio} for h in range(24)]
+        return httpx.Response(200, json={"precios": precios, "es_estimado": not publicada["si"]})
+
+    reloj = {"t": 1000.0}
+    monkeypatch.setattr(tariff_client.time, "monotonic", lambda: reloj["t"])
+    cliente = TariffClient(http(handler))
+    dia = date(2026, 12, 27)
+
+    t = await cliente.get_tarifa_ubicacion(2, "CALI", 3, dia)
+    assert t["estimada"] and t["precios"][0] == 850.0
+
+    publicada["si"] = True
+    reloj["t"] += 4 * 60
+    assert (await cliente.get_tarifa_ubicacion(2, "CALI", 3, dia))["precios"][0] == 850.0  # aún en caché
+    reloj["t"] += 2 * 60
+    t = await cliente.get_tarifa_ubicacion(2, "CALI", 3, dia)
+    assert not t["estimada"] and t["precios"][0] == 930.0
+
+    publicada["si"] = False  # la publicada sí dura 30 min
+    reloj["t"] += 20 * 60
+    assert (await cliente.get_tarifa_ubicacion(2, "CALI", 3, dia))["precios"][0] == 930.0
 
 
 async def test_prediccion_caida_o_incompleta_no_rompe_el_calculo():

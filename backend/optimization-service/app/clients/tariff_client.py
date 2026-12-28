@@ -6,7 +6,10 @@ from urllib.parse import quote
 from app.config import settings
 
 
-CACHE_TTL_S = 30 * 60  # igual que insights-service
+CACHE_TTL_S = 30 * 60  # tarifa publicada: igual que insights-service
+# La estimada (mes aún sin publicar) o la falta de tarifa se guardan poco: cuando la
+# comercializadora publica el mes, sus precios deben reemplazar la estimación enseguida.
+CACHE_TTL_ESTIMADA_S = 5 * 60
 _cache: dict[tuple, tuple[float, dict | None]] = {}
 
 
@@ -15,13 +18,13 @@ class TariffClient:
         self.http = http
 
     async def get_tarifa_ubicacion(self, id_zona: int, cod_mercado: str, estrato: int, fecha: date) -> dict | None:
-        """{mes: 'YYYY-MM', precios: [24]} de la ubicación de la vivienda, o None si no hay.
+        """{mes: 'YYYY-MM', precios: [24], estimada: bool} de la ubicación de la vivienda, o None si no hay.
 
         Si el mes aún no está publicado usa el último publicado, como el resto de la aplicación.
         """
         clave = (id_zona, cod_mercado, estrato, fecha)
         guardada = _cache.get(clave)
-        if guardada and time.monotonic() - guardada[0] < CACHE_TTL_S:
+        if guardada and time.monotonic() - guardada[0] < self._ttl(guardada[1]):
             return guardada[1]
         params = {"id_zona": id_zona, "cod_mercado": cod_mercado, "estrato": estrato}
         tarifa = await self._tarifa(params, fecha) or await self._ultima_publicada(params, fecha.year)
@@ -30,12 +33,16 @@ class TariffClient:
         _cache[clave] = (time.monotonic(), tarifa)
         return tarifa
 
+    @staticmethod
+    def _ttl(tarifa: dict | None) -> int:
+        return CACHE_TTL_S if tarifa and not tarifa["estimada"] else CACHE_TTL_ESTIMADA_S
+
     async def _tarifa(self, params: dict, fecha: date) -> dict | None:
         data = await self._get_o_none("tarifa", params | {"fecha": fecha.isoformat()})
         precios = self.a_lista_horaria(data or {})
         if None in precios:
             return None
-        return {"mes": fecha.strftime("%Y-%m"), "precios": precios}
+        return {"mes": fecha.strftime("%Y-%m"), "precios": precios, "estimada": bool(data.get("es_estimado"))}
 
     async def _ultima_publicada(self, params: dict, anio: int) -> dict | None:
         for a in (anio, anio - 1):
