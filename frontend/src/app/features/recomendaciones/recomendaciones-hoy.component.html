@@ -41,6 +41,9 @@
               <button type="button" class="rh-btn rh-btn--ok" (click)="aceptar(r)" [disabled]="ocupada() !== null">
                 Aceptar
               </button>
+              <button type="button" class="rh-btn" (click)="abrirAjuste(r)" [disabled]="ocupada() !== null">
+                Cambiar hora
+              </button>
               <button type="button" class="rh-btn" (click)="abrirRechazo(r)" [disabled]="ocupada() !== null">
                 Rechazar
               </button>
@@ -48,6 +51,49 @@
               <span class="rh-estado" [class.rh-estado--no]="r.estado === 'descartada'">{{ etiquetaEstado(r) }}</span>
             }
           </div>
+
+          @if (ajustando() === r.id_recomendacion) {
+            <form class="rh-ajuste" (ngSubmit)="ajustar(r)">
+              <div class="rh-ajuste-fila">
+                <label for="rh-hora-{{ r.id_recomendacion }}">¿A qué hora prefieres usarlo?</label>
+                <select id="rh-hora-{{ r.id_recomendacion }}" name="hora" [(ngModel)]="horaAjuste" (ngModelChange)="simular(r)">
+                  @for (h of horas; track h) {
+                    <option [value]="h">{{ h }}{{ h === r.hora_inicio_sugerida ? ' (sugerida)' : h === r.hora_actual ? ' (habitual)' : '' }}</option>
+                  }
+                </select>
+              </div>
+              @if (simulando()) {
+                <p class="rh-muted" role="status">Calculando el costo a esa hora…</p>
+              } @else if (simulacion(); as sim) {
+                @if (sim.calculada) {
+                  <dl class="rh-sim">
+                    <div><dt>Costo a tu hora habitual</dt><dd>{{ cop(sim.costo_actual_cop ?? 0) }}</dd></div>
+                    <div><dt>Costo a la hora sugerida</dt><dd>{{ cop(sim.costo_sugerido_cop ?? 0) }}</dd></div>
+                    <div><dt>Costo a las {{ sim.hora }}</dt><dd>{{ cop(sim.costo_simulado_cop ?? 0) }}</dd></div>
+                    <div class="rh-sim-total" [class.rh-sim-total--neg]="(sim.ahorro_uso_cop ?? 0) < 0">
+                      <dt>Ahorro por uso</dt>
+                      <dd>{{ cop(sim.ahorro_uso_cop ?? 0) }} · {{ cop(sim.ahorro_mensual_cop ?? 0) }} al mes</dd>
+                    </div>
+                  </dl>
+                } @else {
+                  <p class="rh-muted">No se pudo calcular el ahorro a esa hora; se guardará solo el cambio de horario.</p>
+                }
+                @for (t of restricciones(sim); track t) {
+                  <p class="rh-restriccion" [class.rh-restriccion--bloquea]="!sim.valida">{{ t }}</p>
+                }
+              }
+              <div class="rh-rechazo-btns">
+                <button
+                  type="submit"
+                  class="rh-btn rh-btn--ok"
+                  [disabled]="ocupada() !== null || simulando() || !simulacion()?.valida"
+                >
+                  Aceptar a las {{ horaAjuste }}
+                </button>
+                <button type="button" class="rh-link" (click)="cancelarAjuste()">Cancelar</button>
+              </div>
+            </form>
+          }
 
           @if (rechazando() === r.id_recomendacion) {
             <form class="rh-rechazo" (ngSubmit)="rechazar(r)">

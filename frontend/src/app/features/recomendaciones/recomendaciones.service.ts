@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import type { RecomendacionGuardada } from './recomendaciones-guardadas.util';
+import type { RecomendacionGuardada, SimulacionAjuste } from './recomendaciones-guardadas.util';
 
 /** Recomendaciones guardadas de la vivienda y las decisiones del usuario (optimization-service). */
 @Injectable({ providedIn: 'root' })
@@ -28,5 +28,19 @@ export class RecomendacionesService {
   rechazar(idVivienda: number, idRecomendacion: number, motivo: string | null): Observable<unknown> {
     const params = motivo ? new HttpParams().set('motivo', motivo) : undefined;
     return this.http.post(this.url(idVivienda, `/recomendaciones/${idRecomendacion}/rechazar`), {}, { params });
+  }
+
+  /** HAR-36: costo y ahorro del uso si empezara a la hora elegida. */
+  simular(idVivienda: number, idRecomendacion: number, hora: string): Observable<SimulacionAjuste> {
+    return this.http.get<SimulacionAjuste>(this.url(idVivienda, `/recomendaciones/${idRecomendacion}/simulacion`), {
+      params: new HttpParams().set('hora', hora),
+    });
+  }
+
+  /** HAR-36: acepta la recomendación a otra hora (422 si choca con el confort u otro uso). */
+  ajustar(idVivienda: number, idRecomendacion: number, hora: string): Observable<unknown> {
+    return this.http.post(this.url(idVivienda, `/recomendaciones/${idRecomendacion}/ajustar`), {}, {
+      params: new HttpParams().set('hora', hora),
+    });
   }
 }

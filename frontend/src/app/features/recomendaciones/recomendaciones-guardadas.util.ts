@@ -75,3 +75,48 @@ export function motivoRechazo(elegido: string, otro: string): string | null {
   const texto = (elegido === 'otro' ? otro : elegido).trim();
   return texto ? texto.slice(0, 255) : null;
 }
+
+/** Resultado de GET …/simulacion?hora=HH:MM (HAR-36). */
+export interface SimulacionAjuste {
+  id_recomendacion: number;
+  hora: string;
+  hora_sugerida: string;
+  hora_actual: string | null;
+  /** false si falta la tarifa o el uso habitual: la hora se acepta sin recalcular el ahorro. */
+  calculada: boolean;
+  /** false si la hora cae en un horario de confort o pisa otro uso del aparato. */
+  valida: boolean;
+  restricciones_aplicadas: string[];
+  dias?: number[];
+  dias_en_confort?: number[];
+  dias_con_otro_uso?: number[];
+  costo_actual_cop?: number;
+  costo_sugerido_cop?: number;
+  costo_simulado_cop?: number;
+  ahorro_uso_cop?: number;
+  ahorro_mensual_cop?: number;
+  diferencia_vs_sugerida_cop?: number;
+}
+
+/** Horas en punto del día: '00:00' … '23:00'. */
+export const HORAS_DIA = Array.from({ length: 24 }, (_, h) => `${String(h).padStart(2, '0')}:00`);
+
+export const RESTRICCION_LABEL: Record<string, string> = {
+  CONFORT: 'Cae en uno de tus horarios de confort',
+  SOLAPA_USO: 'Se cruza con otro uso del mismo electrodoméstico',
+  SIN_AHORRO: 'A esa hora no ahorras frente a tu horario habitual',
+  SIN_UBICACION: 'Falta la ubicación de la vivienda para calcular la tarifa',
+  SIN_TARIFA: 'No hay tarifa publicada para calcular el ahorro',
+  SIN_USO: 'No se encontró el uso habitual para comparar',
+};
+
+/** Frases para el usuario de las restricciones de la simulación. */
+export function restricciones(sim: SimulacionAjuste): string[] {
+  return sim.restricciones_aplicadas.map((r) => RESTRICCION_LABEL[r] ?? r);
+}
+
+/** Mensaje de error del backend ({detail}) o uno por defecto. */
+export function detalleError(err: unknown, porDefecto: string): string {
+  const detail = (err as { error?: { detail?: unknown } } | null)?.error?.detail;
+  return typeof detail === 'string' && detail.trim() ? detail : porDefecto;
+}
