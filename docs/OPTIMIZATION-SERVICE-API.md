@@ -9,7 +9,7 @@ Este documento es el contrato de la API del `optimization-service` de HarmoniWat
 - el plan horario;
 - los procesos en segundo plano: el batch diario y los eventos de RabbitMQ.
 
-Swagger está disponible en `/docs` y el esquema OpenAPI generado por FastAPI en `/openapi.json`. La colección de Postman está en [`postman/HarmoniWatts optimization-service.postman_collection.json`](../backend/optimization-service/postman/HarmoniWatts%20optimization-service.postman_collection.json).
+Swagger está disponible en `/docs` y el esquema OpenAPI generado por FastAPI en `/openapi.json`. La colección de Postman está en [`postman/HarmoniWatts optimization-service.postman_collection.json`](../backend/optimization-service/postman/HarmoniWatts%20optimization-service.postman_collection.json) (ver §1.1).
 
 ---
 
@@ -38,6 +38,32 @@ Swagger está disponible en `/docs` y el esquema OpenAPI generado por FastAPI en
 | `500` | Cualquier otra | Error no controlado (por ejemplo, PostgreSQL caído). |
 
 > El `prediction-service` es una excepción: ante cualquier fallo, el cálculo sigue usando solo los precios.
+
+### 1.1. Colección de Postman
+
+La colección cubre todos los endpoints de §2 y se organiza por tipo de autenticación:
+
+| Carpeta | Rutas | Autenticación |
+|---|---|---|
+| Rutas del usuario | `/viviendas/{{idVivienda}}/...` (las 9 de §3.0, §6.7 y §7.3) | `Authorization: Bearer {{userToken}}`, definida en la carpeta. |
+| Oportunidades, Períodos críticos, Cargas flexibles, Recomendaciones, Plan horario, Decisiones | `/{recurso}/{{noContrato}}/{{codRetail}}/...` | `X-Service-Token: {{serviceToken}}`, definida en la colección y heredada por estas carpetas. |
+
+Variables de la colección:
+
+| Variable | Valor inicial | Uso |
+|---|---|---|
+| `baseUrl` | `http://localhost:8008/api/v1/optimization` | Base URL con el prefijo. |
+| `serviceToken` | vacío | Valor de `HW_SERVICE_TOKEN` del servicio. Sin él, las rutas por contrato responden `401`. |
+| `userToken` | vacío | JWT del usuario emitido por Keycloak, sin el prefijo `Bearer`. |
+| `idVivienda` | `1` | Vivienda del usuario del token; si es de otro usuario, `404`. |
+| `noContrato`, `codRetail` | `73894`, `ENERTOTAL` | Contrato de las rutas entre servicios. |
+| `idRecomendacion` | `1` | Recomendación para aceptar, rechazar, ajustar o simular. |
+| `hora` | `02:00` | `HH:MM` para `ajustar` y `simulacion`. |
+| `fecha` | `2026-12-14` | `YYYY-MM-DD` para el plan horario y el filtro de recomendaciones. |
+| `desde`, `hasta` | vacíos | Período del ahorro acumulado (§7.3). |
+| `idElectro` | vacío | Filtro opcional del ranking por contrato. |
+
+Los parámetros opcionales (`id_electro` en el ranking por contrato, `fecha` y `estado` en recomendaciones, `motivo` en rechazar, `desde` y `hasta` en ahorro) vienen desactivados en cada petición: se activan en la pestaña *Params* cuando se necesitan.
 
 ---
 
@@ -412,6 +438,7 @@ Las mismas operaciones de §6 y §7.2, pero autenticadas con el JWT del usuario 
 
 | Método | Ruta | Parámetros |
 |---|---|---|
+| GET | `/viviendas/{id}/oportunidades` | — (ver §3.0) |
 | GET | `/viviendas/{id}/recomendaciones` | `fecha` (opcional, hoy por defecto), `estado` (`pendiente` \| `aplicada` \| `descartada`) |
 | POST | `/viviendas/{id}/recomendaciones/{id_recomendacion}/aceptar` | — |
 | POST | `/viviendas/{id}/recomendaciones/{id_recomendacion}/rechazar` | `motivo` (query, máx. 255) |
@@ -419,6 +446,7 @@ Las mismas operaciones de §6 y §7.2, pero autenticadas con el JWT del usuario 
 | GET | `/viviendas/{id}/recomendaciones/{id_recomendacion}/simulacion` | `hora` (query, `HH:MM`) |
 | POST | `/viviendas/{id}/recomendaciones/lote/aceptar` | body: lista de ids (1–50) |
 | GET | `/viviendas/{id}/decisiones` | — |
+| GET | `/viviendas/{id}/ahorro` | `desde`, `hasta` (opcionales, ver §7.3) |
 
 Cada recomendación de `GET /viviendas/{id}/recomendaciones` trae, además de los campos de §6.1: `inicio` (fecha-hora ISO con zona, p. ej. `"2026-12-14T23:00:00-05:00"`), `nombre_electro`, `hora_actual`, `ahorro_mensual_cop`, `ahorro_pct` y `decision` (`{ decision, fecha_decision, hora_ajustada, motivo_rechazo }` o `null`).
 
