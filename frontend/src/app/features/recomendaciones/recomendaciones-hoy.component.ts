@@ -1,4 +1,4 @@
-import { Component, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
+import { Component, computed, DestroyRef, effect, inject, input, output, signal, untracked } from '@angular/core';
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { RecomendacionesService } from './recomendaciones.service';
@@ -8,14 +8,16 @@ import {
   detalleError,
   etiquetaEstado,
   HORAS_DIA,
+  mensajeLote,
   MOTIVOS_RECHAZO,
   motivoRechazo,
   ordenar,
   restricciones,
+  seleccionPendiente,
 } from './recomendaciones-guardadas.util';
 import { cop } from './oportunidades.util';
 
-/** Recomendaciones de hoy: aceptar o rechazar cada una (HAR-35) o cambiar su hora (HAR-36). */
+/** Recomendaciones de hoy: aceptar o rechazar cada una (HAR-35), cambiar su hora (HAR-36) o aceptar varias (HAR-37). */
 @Component({
   selector: 'app-recomendaciones-hoy',
   standalone: true,
@@ -45,6 +47,16 @@ export class RecomendacionesHoyComponent {
   readonly simulando = signal(false);
   horaAjuste = '';
 
+  /** HAR-37: recomendaciones marcadas para aceptar en lote. */
+  readonly seleccion = signal<ReadonlySet<number>>(new Set());
+  readonly pendientes = computed(() => this.lista().filter((r) => r.estado === 'pendiente'));
+  readonly idsLote = computed(() => seleccionPendiente(this.lista(), this.seleccion()));
+  readonly todasMarcadas = computed(() => {
+    const p = this.pendientes();
+    return p.length > 0 && p.every((r) => this.seleccion().has(r.id_recomendacion));
+  });
+  readonly enLote = signal(false);
+
   readonly horas = HORAS_DIA;
   readonly restricciones = restricciones;
 
@@ -69,6 +81,7 @@ export class RecomendacionesHoyComponent {
     this.sub = this.api.listar(this.idVivienda()).subscribe({
       next: (l) => {
         this.lista.set(ordenar(l));
+        this.seleccion.set(new Set());
         this.loading.set(false);
       },
       error: () => {
@@ -86,6 +99,50 @@ export class RecomendacionesHoyComponent {
         this.aviso.set(`Aceptaste usar ${r.nombre_electro ?? 'el electrodoméstico'} a las ${r.hora_inicio_sugerida}.`);
       },
       error: () => this.fallo('No se pudo aceptar la recomendación.'),
+    });
+  }
+
+  marcar(id: number, marcada: boolean): void {
+    this.seleccion.update((s) => {
+      const n = new Set(s);
+      if (marcada) n.add(id);
+      else n.delete(id);
+      return n;
+    });
+  }
+
+  marcarTodas(marcar: boolean): void {
+    this.seleccion.set(new Set(marcar ? this.pendientes().map((r) => r.id_recomendacion) : []));
+  }
+
+  aceptarLote(): void {
+    const ids = this.idsLote();
+    if (!ids.length) return;
+    this.enLote.set(true);
+    this.ocupada.set(-1);
+    this.api.aceptarLote(this.idVivienda(), ids).subscribe({
+      next: (res) => {
+        let l = this.lista();
+        for (const r of res.filter((x) => x.success)) {
+          l = conDecision(l, r.id_recomendacion, 'aplicada', {
+            decision: 'aceptar',
+            fecha_decision: new Date().toISOString(),
+            hora_ajustada: null,
+            motivo_rechazo: null,
+          });
+        }
+        this.lista.set(ordenar(l));
+        this.seleccion.set(new Set());
+        this.enLote.set(false);
+        this.ocupada.set(null);
+        this.error.set(null);
+        this.aviso.set(mensajeLote(res));
+        this.cambio.emit();
+      },
+      error: () => {
+        this.enLote.set(false);
+        this.fallo('No se pudieron aceptar las recomendaciones seleccionadas.');
+      },
     });
   }
 
@@ -170,6 +227,7 @@ export class RecomendacionesHoyComponent {
         }),
       ),
     );
+    this.marcar(id, false);
     this.ocupada.set(null);
     this.error.set(null);
     this.cambio.emit();

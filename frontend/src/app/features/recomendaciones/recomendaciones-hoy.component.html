@@ -14,9 +14,29 @@
   @if (loading()) {
     <p class="rh-muted" role="status">Cargando…</p>
   } @else {
+    @if (pendientes().length > 1) {
+      <div class="rh-lote" role="group" aria-label="Aceptar varias">
+        <label class="rh-check">
+          <input type="checkbox" [checked]="todasMarcadas()" (change)="marcarTodas($any($event.target).checked)" />
+          Seleccionar todas ({{ pendientes().length }})
+        </label>
+        <button type="button" class="rh-btn rh-btn--ok" (click)="aceptarLote()" [disabled]="!idsLote().length || ocupada() !== null">
+          {{ enLote() ? 'Aceptando…' : 'Aceptar seleccionadas (' + idsLote().length + ')' }}
+        </button>
+      </div>
+    }
     <ul class="rh-lista">
       @for (r of lista(); track r.id_recomendacion) {
         <li class="rh-item" [class.rh-item--decidida]="r.estado !== 'pendiente'">
+          @if (r.estado === 'pendiente' && pendientes().length > 1) {
+            <input
+              type="checkbox"
+              class="rh-item-check"
+              [attr.aria-label]="'Seleccionar ' + (r.nombre_electro ?? 'recomendación')"
+              [checked]="seleccion().has(r.id_recomendacion)"
+              (change)="marcar(r.id_recomendacion, $any($event.target).checked)"
+            />
+          }
           <div class="rh-cuerpo">
             <h3>{{ r.nombre_electro ?? 'Electrodoméstico' }}</h3>
             <p class="rh-accion">
