@@ -49,7 +49,7 @@
         }
       </section>
     }
-    <app-recomendaciones-hoy [idVivienda]="v.id" (cambio)="cargarAhorro()" />
+    <app-recomendaciones-hoy [idVivienda]="v.id" (cambio)="onDecision()" />
   }
 
   @if (ranking(); as r) {
@@ -141,5 +141,8 @@
         </section>
       }
     }
+  }
+  @if (ctx.selected(); as v) {
+    <app-historial-decisiones [idVivienda]="v.id" [version]="decisiones()" />
   }
 </div>

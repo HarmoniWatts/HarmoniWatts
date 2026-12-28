@@ -1,0 +1,41 @@
+<section class="rh-card" aria-labelledby="hd-titulo">
+  <h2 id="hd-titulo" class="rh-title">Tus decisiones</h2>
+  <p class="rh-sub">Guardamos cada recomendación que aceptas, ajustas o rechazas para conocer tus preferencias.</p>
+
+  @if (error()) {
+    <p class="rh-msg rh-msg--error" role="alert">No se pudo cargar tu historial.</p>
+  } @else if (!historial().length) {
+    <p class="rh-muted">Aún no has tomado decisiones. Cuando aceptes o rechaces una recomendación, aparecerá aquí.</p>
+  } @else {
+    @if (aprendido().length) {
+      <h3 class="hd-sub">Lo que aprendimos de ti</h3>
+      <ul class="rh-lista hd-aprendido">
+        @for (p of aprendido(); track p.idElectro) {
+          <li><strong>{{ p.nombre }}</strong> <span class="rh-muted">{{ textoPreferencia(p) }}</span></li>
+        }
+      </ul>
+    }
+
+    <h3 class="hd-sub">Historial</h3>
+    <ul class="rh-lista hd-lista">
+      @for (d of visibles(); track d.id_decision) {
+        <li class="hd-fila">
+          <span class="hd-fecha">{{ fechaDecision(d.fecha_decision) }}</span>
+          <span class="hd-que">
+            <strong>{{ d.nombre_electro ?? 'Electrodoméstico' }}</strong>
+            @if (d.hora_sugerida) {
+              <span class="rh-muted">sugerida a las {{ d.hora_sugerida }}</span>
+            }
+          </span>
+          <span class="hd-decision" [class.hd-decision--no]="d.decision === 'rechazar'">{{ textoDecision(d) }}</span>
+          <span class="hd-ahorro">{{ d.decision === 'rechazar' ? '—' : cop(ahorroDecision(d)) }}</span>
+        </li>
+      }
+    </ul>
+    @if (historial().length > 8) {
+      <button type="button" class="rh-link hd-mas" (click)="verTodo.set(!verTodo())">
+        {{ verTodo() ? 'Ver menos' : 'Ver las ' + historial().length + ' decisiones' }}
+      </button>
+    }
+  }
+</section>

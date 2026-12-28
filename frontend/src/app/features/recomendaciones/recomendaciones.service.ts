@@ -8,6 +8,7 @@ import type {
   ResultadoLote,
   SimulacionAjuste,
 } from './recomendaciones-guardadas.util';
+import type { DecisionHistorial } from './historial.util';
 
 /** Recomendaciones guardadas de la vivienda y las decisiones del usuario (optimization-service). */
 @Injectable({ providedIn: 'root' })
@@ -38,6 +39,11 @@ export class RecomendacionesService {
   rechazar(idVivienda: number, idRecomendacion: number, motivo: string | null): Observable<unknown> {
     const params = motivo ? new HttpParams().set('motivo', motivo) : undefined;
     return this.http.post(this.url(idVivienda, `/recomendaciones/${idRecomendacion}/rechazar`), {}, { params });
+  }
+
+  /** HAR-41: decisiones de la vivienda, de la más reciente a la más antigua. */
+  decisiones(idVivienda: number): Observable<DecisionHistorial[]> {
+    return this.http.get<DecisionHistorial[]>(this.url(idVivienda, '/decisiones'));
   }
 
   /** HAR-18: ahorro acumulado desde la primera decisión. */
