@@ -44,6 +44,24 @@ class OptimizationService {
   }
 
   /**
+   * Ahorro acumulado por las recomendaciones aceptadas o ajustadas entre desde y hasta (HAR-18).
+   * null si no hay acceso o el servicio falla.
+   */
+  async getAhorro(acceso, desde, hasta) {
+    if (!acceso?.idVivienda || !acceso?.authorization) return null;
+    try {
+      const { data } = await this.client.get(`/api/v1/optimization/viviendas/${acceso.idVivienda}/ahorro`, {
+        headers: { Authorization: acceso.authorization },
+        params: { desde, hasta },
+      });
+      return typeof data?.ahorro_total_cop === 'number' ? data : null;
+    } catch (e) {
+      console.error('Ahorro acumulado no disponible:', e.message);
+      return null;
+    }
+  }
+
+  /**
    * Registra la decisión del usuario (accion: 'aceptar' | 'rechazar') en optimization-service.
    * Propaga el error de axios: el controlador traduce su estado HTTP.
    */
