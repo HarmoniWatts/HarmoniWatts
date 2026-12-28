@@ -144,18 +144,51 @@ class OptimizationRepo:
         self.db.refresh(d)
         return d
 
+    @staticmethod
+    def _en_alcance(query, alcance: Alcance):
+        if alcance.id_vivienda is not None:
+            return query.filter(Recomendacion.id_vivienda == alcance.id_vivienda)
+        return query.filter(
+            Recomendacion.no_contrato == alcance.no_contrato,
+            Recomendacion.cod_comercializadora == alcance.cod_retail,
+        )
+
     def listar_decisiones(self, alcance: Alcance):
         query = self.db.query(DecisionRecomendacion).join(
             Recomendacion, DecisionRecomendacion.id_recomendacion == Recomendacion.id_recomendacion
         )
-        if alcance.id_vivienda is not None:
-            query = query.filter(Recomendacion.id_vivienda == alcance.id_vivienda)
-        else:
-            query = query.filter(
-                Recomendacion.no_contrato == alcance.no_contrato,
-                Recomendacion.cod_comercializadora == alcance.cod_retail,
+        return self._en_alcance(query, alcance).order_by(DecisionRecomendacion.fecha_decision.desc()).all()
+
+    def get_ventana(self, recomendacion: Recomendacion) -> VentanaOportunidad | None:
+        """Ventana de la que salió la recomendación: hora habitual, días y kWh del uso."""
+        return (
+            self.db.query(VentanaOportunidad)
+            .filter(
+                VentanaOportunidad.id_vivienda == recomendacion.id_vivienda,
+                VentanaOportunidad.id_electro == recomendacion.id_electro,
+                VentanaOportunidad.fecha_calculo == recomendacion.fecha_propuesta,
             )
-        return query.order_by(DecisionRecomendacion.fecha_decision.desc()).all()
+            .one_or_none()
+        )
+
+    def decisiones_del_periodo(self, alcance: Alcance, desde: date | None, hasta: date):
+        """[(DecisionRecomendacion, Recomendacion, VentanaOportunidad | None)] con fecha_propuesta en el rango."""
+        query = (
+            self.db.query(DecisionRecomendacion, Recomendacion, VentanaOportunidad)
+            .join(Recomendacion, DecisionRecomendacion.id_recomendacion == Recomendacion.id_recomendacion)
+            .outerjoin(
+                VentanaOportunidad,
+                and_(
+                    VentanaOportunidad.id_vivienda == Recomendacion.id_vivienda,
+                    VentanaOportunidad.id_electro == Recomendacion.id_electro,
+                    VentanaOportunidad.fecha_calculo == Recomendacion.fecha_propuesta,
+                ),
+            )
+            .filter(Recomendacion.fecha_propuesta <= hasta)
+        )
+        if desde is not None:
+            query = query.filter(Recomendacion.fecha_propuesta >= desde)
+        return self._en_alcance(query, alcance).order_by(Recomendacion.fecha_propuesta).all()
 
     def save_plan(self, no_contrato: str, cod_comercializadora: str, fecha: date, plan: list):
         # UNIQUE (contrato, fecha, version): se actualiza si ya existe.

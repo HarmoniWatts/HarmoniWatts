@@ -1,6 +1,14 @@
 import { describe, expect, it } from 'vitest';
 import type { RecomendacionGuardada } from './recomendaciones-guardadas.util';
-import { conDecision, etiquetaEstado, motivoRechazo, ordenar } from './recomendaciones-guardadas.util';
+import {
+  conDecision,
+  detalleError,
+  etiquetaEstado,
+  HORAS_DIA,
+  motivoRechazo,
+  ordenar,
+  restricciones,
+} from './recomendaciones-guardadas.util';
 
 function reco(id: number, extra: Partial<RecomendacionGuardada> = {}): RecomendacionGuardada {
   return {
@@ -57,5 +65,27 @@ describe('recomendaciones guardadas (HAR-35)', () => {
     expect(motivoRechazo('otro', '  ruido  ')).toBe('ruido');
     expect(motivoRechazo('otro', '   ')).toBeNull();
     expect(motivoRechazo('otro', 'a'.repeat(300))).toHaveLength(255);
+  });
+});
+
+describe('ajuste de hora (HAR-36)', () => {
+  it('traduce las restricciones de la simulación', () => {
+    const sim = {
+      id_recomendacion: 1, hora: '21:00', hora_sugerida: '23:00', hora_actual: '19:00',
+      calculada: true, valida: false, restricciones_aplicadas: ['CONFORT', 'NUEVA'],
+    };
+    expect(restricciones(sim)).toEqual(['Cae en uno de tus horarios de confort', 'NUEVA']);
+  });
+
+  it('usa el detail del backend o el mensaje por defecto', () => {
+    expect(detalleError({ error: { detail: 'No se puede ajustar a las 21:00' } }, 'x')).toBe('No se puede ajustar a las 21:00');
+    expect(detalleError({ error: {} }, 'x')).toBe('x');
+    expect(detalleError(null, 'x')).toBe('x');
+  });
+
+  it('ofrece las 24 horas en punto', () => {
+    expect(HORAS_DIA).toHaveLength(24);
+    expect(HORAS_DIA[0]).toBe('00:00');
+    expect(HORAS_DIA[23]).toBe('23:00');
   });
 });

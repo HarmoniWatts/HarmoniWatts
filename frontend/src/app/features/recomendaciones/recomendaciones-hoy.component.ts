@@ -2,11 +2,20 @@ import { Component, DestroyRef, effect, inject, input, output, signal, untracked
 import { FormsModule } from '@angular/forms';
 import { Subscription } from 'rxjs';
 import { RecomendacionesService } from './recomendaciones.service';
-import type { RecomendacionGuardada } from './recomendaciones-guardadas.util';
-import { conDecision, etiquetaEstado, MOTIVOS_RECHAZO, motivoRechazo, ordenar } from './recomendaciones-guardadas.util';
+import type { RecomendacionGuardada, SimulacionAjuste } from './recomendaciones-guardadas.util';
+import {
+  conDecision,
+  detalleError,
+  etiquetaEstado,
+  HORAS_DIA,
+  MOTIVOS_RECHAZO,
+  motivoRechazo,
+  ordenar,
+  restricciones,
+} from './recomendaciones-guardadas.util';
 import { cop } from './oportunidades.util';
 
-/** Recomendaciones de hoy: aceptar o rechazar cada una (HAR-35). */
+/** Recomendaciones de hoy: aceptar o rechazar cada una (HAR-35) o cambiar su hora (HAR-36). */
 @Component({
   selector: 'app-recomendaciones-hoy',
   standalone: true,
@@ -30,6 +39,14 @@ export class RecomendacionesHoyComponent {
   readonly rechazando = signal<number | null>(null);
   motivoElegido = '';
   motivoOtro = '';
+  /** Recomendación con el ajuste de hora abierto (HAR-36). */
+  readonly ajustando = signal<number | null>(null);
+  readonly simulacion = signal<SimulacionAjuste | null>(null);
+  readonly simulando = signal(false);
+  horaAjuste = '';
+
+  readonly horas = HORAS_DIA;
+  readonly restricciones = restricciones;
 
   readonly motivos = MOTIVOS_RECHAZO;
   readonly cop = cop;
@@ -72,7 +89,48 @@ export class RecomendacionesHoyComponent {
     });
   }
 
+  abrirAjuste(r: RecomendacionGuardada): void {
+    this.rechazando.set(null);
+    this.ajustando.set(r.id_recomendacion);
+    this.horaAjuste = r.hora_inicio_sugerida;
+    this.simular(r);
+  }
+
+  cancelarAjuste(): void {
+    this.ajustando.set(null);
+    this.simulacion.set(null);
+  }
+
+  simular(r: RecomendacionGuardada): void {
+    this.simulando.set(true);
+    this.simulacion.set(null);
+    this.api.simular(this.idVivienda(), r.id_recomendacion, this.horaAjuste).subscribe({
+      next: (sim) => {
+        this.simulacion.set(sim);
+        this.simulando.set(false);
+      },
+      error: (e) => {
+        this.simulando.set(false);
+        this.error.set(detalleError(e, 'No se pudo calcular el costo a esa hora.'));
+      },
+    });
+  }
+
+  ajustar(r: RecomendacionGuardada): void {
+    const hora = this.horaAjuste;
+    this.ocupada.set(r.id_recomendacion);
+    this.api.ajustar(this.idVivienda(), r.id_recomendacion, hora).subscribe({
+      next: () => {
+        this.aplicar(r.id_recomendacion, 'aplicada', 'ajustar', null, hora);
+        this.cancelarAjuste();
+        this.aviso.set(`Aceptaste usar ${r.nombre_electro ?? 'el electrodoméstico'} a las ${hora}.`);
+      },
+      error: (e) => this.fallo(detalleError(e, 'No se pudo cambiar la hora.')),
+    });
+  }
+
   abrirRechazo(r: RecomendacionGuardada): void {
+    this.cancelarAjuste();
     this.rechazando.set(r.id_recomendacion);
     this.motivoElegido = '';
     this.motivoOtro = '';
@@ -95,13 +153,19 @@ export class RecomendacionesHoyComponent {
     });
   }
 
-  private aplicar(id: number, estado: 'aplicada' | 'descartada', decision: 'aceptar' | 'rechazar', motivo: string | null) {
+  private aplicar(
+    id: number,
+    estado: 'aplicada' | 'descartada',
+    decision: 'aceptar' | 'rechazar' | 'ajustar',
+    motivo: string | null,
+    horaAjustada: string | null = null,
+  ) {
     this.lista.update((l) =>
       ordenar(
         conDecision(l, id, estado, {
           decision,
           fecha_decision: new Date().toISOString(),
-          hora_ajustada: null,
+          hora_ajustada: horaAjustada,
           motivo_rechazo: motivo,
         }),
       ),

@@ -4,6 +4,7 @@ from app.domain.alcance import Alcance
 from app.api.deps import (
     get_recomendaciones_service,
     get_decisiones_service,
+    get_simulacion_service,
 )
 
 router = APIRouter(prefix="/recomendaciones", tags=["Recomendaciones"])
@@ -36,10 +37,19 @@ async def rechazar(no_contrato: str, cod_retail: str, id_recomendacion: int, mot
 
 
 @router.post("/{no_contrato}/{cod_retail}/{id_recomendacion}/ajustar")
-async def ajustar(no_contrato: str, cod_retail: str, id_recomendacion: int, hora: str, service=Depends(get_decisiones_service)):
-    return await service.ajustar(Alcance.contrato(no_contrato, cod_retail), id_recomendacion, hora)
+async def ajustar(
+    no_contrato: str,
+    cod_retail: str,
+    id_recomendacion: int,
+    hora: str,
+    simulacion=Depends(get_simulacion_service),
+    service=Depends(get_decisiones_service),
+):
+    alcance = Alcance.contrato(no_contrato, cod_retail)
+    sim = await simulacion.simular(alcance, id_recomendacion, hora)
+    return await service.ajustar(alcance, id_recomendacion, hora, sim)
 
 
 @router.get("/{no_contrato}/{cod_retail}/{id_recomendacion}/simulacion")
-async def simular(no_contrato: str, cod_retail: str, id_recomendacion: int, hora: str, service=Depends(get_recomendaciones_service)):
+async def simular(no_contrato: str, cod_retail: str, id_recomendacion: int, hora: str, service=Depends(get_simulacion_service)):
     return await service.simular(Alcance.contrato(no_contrato, cod_retail), id_recomendacion, hora)
