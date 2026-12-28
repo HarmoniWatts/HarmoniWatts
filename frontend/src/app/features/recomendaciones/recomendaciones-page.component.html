@@ -27,7 +27,29 @@
   }
 
   @if (ctx.selected(); as v) {
-    <app-recomendaciones-hoy [idVivienda]="v.id" />
+    @if (ahorro(); as a) {
+      <section class="rc-resumen" aria-label="Ahorro acumulado">
+        <div class="rc-kpi rc-kpi--ahorro">
+          <span>Ahorro acumulado</span>
+          <strong>{{ cop(a.ahorro_total_cop) }}</strong>
+          <small>{{ resumenAhorro(a) }}</small>
+        </div>
+        @if (a.por_electro.length) {
+          <div class="rc-kpi">
+            <span>Lo que más te ha ahorrado</span>
+            <strong>{{ a.por_electro[0]!.nombre_electro ?? 'Electrodoméstico' }}</strong>
+            <small>{{ cop(a.por_electro[0]!.ahorro_cop) }} en {{ a.por_electro[0]!.usos }} usos</small>
+          </div>
+        }
+        @if (a.kwh_desplazados > 0) {
+          <div class="rc-kpi">
+            <span>Energía movida a horas baratas</span>
+            <strong>{{ a.kwh_desplazados.toFixed(1).replace('.', ',') }} kWh</strong>
+          </div>
+        }
+      </section>
+    }
+    <app-recomendaciones-hoy [idVivienda]="v.id" (cambio)="cargarAhorro()" />
   }
 
   @if (ranking(); as r) {

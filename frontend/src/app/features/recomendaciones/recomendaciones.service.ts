@@ -2,7 +2,7 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import type { RecomendacionGuardada, SimulacionAjuste } from './recomendaciones-guardadas.util';
+import type { AhorroAcumulado, RecomendacionGuardada, SimulacionAjuste } from './recomendaciones-guardadas.util';
 
 /** Recomendaciones guardadas de la vivienda y las decisiones del usuario (optimization-service). */
 @Injectable({ providedIn: 'root' })
@@ -28,6 +28,11 @@ export class RecomendacionesService {
   rechazar(idVivienda: number, idRecomendacion: number, motivo: string | null): Observable<unknown> {
     const params = motivo ? new HttpParams().set('motivo', motivo) : undefined;
     return this.http.post(this.url(idVivienda, `/recomendaciones/${idRecomendacion}/rechazar`), {}, { params });
+  }
+
+  /** HAR-18: ahorro acumulado desde la primera decisión. */
+  ahorro(idVivienda: number): Observable<AhorroAcumulado> {
+    return this.http.get<AhorroAcumulado>(this.url(idVivienda, '/ahorro'));
   }
 
   /** HAR-36: costo y ahorro del uso si empezara a la hora elegida. */

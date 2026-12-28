@@ -29,6 +29,8 @@ export interface DashboardSummaryResponse {
     energyPriceCopPerKwh: number;
   };
   savingsAccumulatedCop: number;
+  /** HAR-18: 'recomendaciones' = ahorro de las aceptadas o ajustadas; si no, estimación por tarifa. */
+  savingsSource?: 'recomendaciones' | 'estimacion_tarifa';
   savingsPeriod: {
     label: string;
     from: string;
@@ -95,6 +97,8 @@ export interface DashboardAppliancesTopResponse {
 
 export interface DashboardQueryParams {
   date?: string;
+  /** Resumen: con la vivienda, el ahorro sale de las recomendaciones aceptadas (HAR-18). */
+  idVivienda?: number;
   /** Contrato de la vivienda seleccionada con su comercializadora. */
   noContrato?: string;
   codComercializadora?: string;

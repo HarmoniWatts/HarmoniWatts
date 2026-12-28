@@ -421,7 +421,7 @@ export class DashboardComponent {
     const vivienda = { ...(this.viviendaCtx.ubicacion() ?? {}), idVivienda: this.viviendaCtx.selected()?.id };
 
     forkJoin({
-      summary: this.dashboardApi.getSummary(q).pipe(
+      summary: this.dashboardApi.getSummary({ ...q, idVivienda: vivienda.idVivienda }).pipe(
         catchError(() => {
           this.sectionError.update((e) => ({ ...e, summary: true }));
           return of(null);

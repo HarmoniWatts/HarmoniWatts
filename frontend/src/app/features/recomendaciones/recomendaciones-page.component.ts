@@ -5,6 +5,9 @@ import { ViviendaContextService } from '../vivienda/vivienda-context.service';
 import { ViviendaSelectorComponent } from '../vivienda/vivienda-selector.component';
 import { OportunidadesService } from './oportunidades.service';
 import { RecomendacionesHoyComponent } from './recomendaciones-hoy.component';
+import { RecomendacionesService } from './recomendaciones.service';
+import type { AhorroAcumulado } from './recomendaciones-guardadas.util';
+import { resumenAhorro } from './recomendaciones-guardadas.util';
 import type { RankingOportunidades } from './oportunidades.util';
 import { cop, etiquetaCuando, etiquetaMes, etiquetaVentana, MOTIVO_LABEL } from './oportunidades.util';
 
@@ -20,7 +23,12 @@ export class RecomendacionesPageComponent {
   private readonly api = inject(OportunidadesService);
   protected readonly ctx = inject(ViviendaContextService);
 
+  private readonly recos = inject(RecomendacionesService);
+
   readonly ranking = signal<RankingOportunidades | null>(null);
+  /** HAR-18: ahorro de las recomendaciones aceptadas o ajustadas. */
+  readonly ahorro = signal<AhorroAcumulado | null>(null);
+  readonly resumenAhorro = resumenAhorro;
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
 
@@ -31,6 +39,7 @@ export class RecomendacionesPageComponent {
   readonly etiquetaVentana = etiquetaVentana;
 
   private sub: Subscription | null = null;
+  private subAhorro: Subscription | null = null;
   private readonly vivienda = computed(() => this.ctx.selected());
 
   constructor() {
@@ -39,7 +48,10 @@ export class RecomendacionesPageComponent {
       this.vivienda();
       untracked(() => this.cargar());
     });
-    inject(DestroyRef).onDestroy(() => this.sub?.unsubscribe());
+    inject(DestroyRef).onDestroy(() => {
+      this.sub?.unsubscribe();
+      this.subAhorro?.unsubscribe();
+    });
   }
 
   cargar(): void {
@@ -49,6 +61,7 @@ export class RecomendacionesPageComponent {
     this.error.set(null);
     this.loading.set(id != null);
     if (id == null) return;
+    this.cargarAhorro();
     this.sub = this.api.get(id).subscribe({
       next: (r) => {
         this.ranking.set(r);
@@ -58,6 +71,21 @@ export class RecomendacionesPageComponent {
         this.error.set('No se pudieron calcular tus recomendaciones.');
         this.loading.set(false);
       },
+    });
+  }
+
+  /** Tras cada decisión el ahorro acumulado cambia. */
+  cargarAhorro(): void {
+    const id = this.vivienda()?.id;
+    this.subAhorro?.unsubscribe();
+    if (id == null) {
+      this.ahorro.set(null);
+      return;
+    }
+    // Si falla, el resto de la página sigue funcionando: solo no se muestra el indicador
+    this.subAhorro = this.recos.ahorro(id).subscribe({
+      next: (a) => this.ahorro.set(a),
+      error: () => this.ahorro.set(null),
     });
   }
 

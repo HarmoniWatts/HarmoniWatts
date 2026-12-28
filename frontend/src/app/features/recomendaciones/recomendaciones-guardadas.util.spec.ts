@@ -8,6 +8,7 @@ import {
   motivoRechazo,
   ordenar,
   restricciones,
+  resumenAhorro,
 } from './recomendaciones-guardadas.util';
 
 function reco(id: number, extra: Partial<RecomendacionGuardada> = {}): RecomendacionGuardada {
@@ -87,5 +88,23 @@ describe('ajuste de hora (HAR-36)', () => {
     expect(HORAS_DIA).toHaveLength(24);
     expect(HORAS_DIA[0]).toBe('00:00');
     expect(HORAS_DIA[23]).toBe('23:00');
+  });
+});
+
+describe('ahorro acumulado (HAR-18)', () => {
+  const base = {
+    desde: null, hasta: '2026-12-27', ahorro_total_cop: 0, kwh_desplazados: 0, usos_optimizados: 0,
+    decisiones: { aceptadas: 0, ajustadas: 0, rechazadas: 0 }, por_mes: [], por_electro: [],
+  };
+
+  it('invita a aceptar cuando aún no hay ahorro', () => {
+    expect(resumenAhorro(base)).toBe('Acepta una recomendación para empezar a ahorrar');
+  });
+
+  it('resume los usos optimizados y los ajustados', () => {
+    expect(resumenAhorro({ ...base, usos_optimizados: 1, decisiones: { aceptadas: 1, ajustadas: 0, rechazadas: 2 } }))
+      .toBe('1 uso optimizado');
+    expect(resumenAhorro({ ...base, usos_optimizados: 3, decisiones: { aceptadas: 2, ajustadas: 1, rechazadas: 0 } }))
+      .toBe('3 usos optimizados · 1 con otra hora');
   });
 });

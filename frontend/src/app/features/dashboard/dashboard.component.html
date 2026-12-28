@@ -113,7 +113,14 @@
           </div>
           @if (summary) {
             <div class="dash-kpi-value dash-text-emerald">{{ formatCop(summary.savingsAccumulatedCop) }}</div>
-            <div class="dash-kpi-sub">{{ summary.savingsPeriod.label }}</div>
+            <div class="dash-kpi-sub">
+              {{ summary.savingsPeriod.label }}
+              @if (summary.savingsSource === 'recomendaciones') {
+                · <a routerLink="/recomendaciones" class="dash-kpi-link">por tus recomendaciones aceptadas</a>
+              } @else {
+                · estimado
+              }
+            </div>
           } @else {
             <div class="dash-skeleton dash-skeleton-lg"></div>
             <div class="dash-skeleton dash-skeleton-sm"></div>
