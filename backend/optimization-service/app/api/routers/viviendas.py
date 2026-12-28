@@ -11,6 +11,7 @@ from fastapi import APIRouter, Body, Depends, Path, Query
 from app.api.deps import (
     get_ahorro_service,
     get_decisiones_service,
+    get_periodos_usuario_service,
     get_ranking_service,
     get_recomendaciones_service,
     get_simulacion_service,
@@ -32,6 +33,16 @@ async def oportunidades(
 ):
     """Ranking de ventanas de oportunidad de una vivienda del usuario (HAR-29)."""
     return await service.ranking_usuario(id_vivienda, authorization)
+
+
+@router.get("/{id_vivienda}/periodos-criticos")
+async def periodos_criticos(
+    id_vivienda: int = Path(ge=1),
+    authorization: str = Depends(token_usuario),
+    service=Depends(get_periodos_usuario_service),
+):
+    """Franjas de hoy con el precio en el 20 % más caro del día: cuándo evitar consumir (HAR-30)."""
+    return await service.listar_usuario(id_vivienda, authorization)
 
 
 @router.get("/{id_vivienda}/recomendaciones")

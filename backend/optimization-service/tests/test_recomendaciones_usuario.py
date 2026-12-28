@@ -239,6 +239,24 @@ def test_historial_lleva_lo_que_se_propuso_al_usuario(entorno):
     assert d["fecha_propuesta"] == "2026-12-14" and d["ahorro_estimado_cop"] == 120.5
 
 
+def test_periodos_criticos_de_la_vivienda(entorno):
+    """HAR-30: con PRECIOS la punta 18–22 (1000) es el 20 % más caro del día."""
+    c, *_ = entorno
+    r = c.get(f"{BASE}/14/periodos-criticos", headers=AUTH)
+    assert r.status_code == 200
+    body = r.json()
+    assert body["disponible"] is True and body["tarifa"]["precioMax"] == 1000
+    assert [(p["horaInicio"], p["horaFin"], p["horas"]) for p in body["periodos"]] == [("18:00", "22:00", 4)]
+    assert body["periodos"][0]["precioPromedio"] == 1000 and body["periodos"][0]["sobrePromedioPct"] > 0
+    assert len(body["precios"]) == 24
+
+
+def test_periodos_criticos_piden_token_y_vivienda_propia(entorno):
+    c, *_ = entorno
+    assert c.get(f"{BASE}/14/periodos-criticos").status_code == 401
+    assert c.get(f"{BASE}/99/periodos-criticos", headers=AUTH).status_code == 404
+
+
 def test_cors_permite_post_desde_el_frontend(entorno):
     c, *_ = entorno
     r = c.options(f"{BASE}/14/recomendaciones/1/aceptar", headers={

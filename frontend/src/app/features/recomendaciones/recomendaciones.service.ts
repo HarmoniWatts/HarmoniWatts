@@ -9,6 +9,7 @@ import type {
   SimulacionAjuste,
 } from './recomendaciones-guardadas.util';
 import type { DecisionHistorial } from './historial.util';
+import type { PeriodosCriticos } from './periodos.util';
 
 /** Recomendaciones guardadas de la vivienda y las decisiones del usuario (optimization-service). */
 @Injectable({ providedIn: 'root' })
@@ -39,6 +40,11 @@ export class RecomendacionesService {
   rechazar(idVivienda: number, idRecomendacion: number, motivo: string | null): Observable<unknown> {
     const params = motivo ? new HttpParams().set('motivo', motivo) : undefined;
     return this.http.post(this.url(idVivienda, `/recomendaciones/${idRecomendacion}/rechazar`), {}, { params });
+  }
+
+  /** HAR-30: franjas de hoy con el precio en el 20 % más caro del día. */
+  periodosCriticos(idVivienda: number): Observable<PeriodosCriticos> {
+    return this.http.get<PeriodosCriticos>(this.url(idVivienda, '/periodos-criticos'));
   }
 
   /** HAR-41: decisiones de la vivienda, de la más reciente a la más antigua. */

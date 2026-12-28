@@ -80,6 +80,7 @@ Todas las rutas llevan el prefijo `/api/v1/optimization`.
 | POST | `/viviendas/{id}/recomendaciones/lote/aceptar` | Acepta varias (§6.7). | Sí (vivienda-api) |
 | GET | `/viviendas/{id}/decisiones` | Historial de decisiones de la vivienda (§6.7). | Sí (vivienda-api) |
 | GET | `/viviendas/{id}/ahorro` | Ahorro acumulado de la vivienda (§7.3). | Sí (vivienda-api) |
+| GET | `/viviendas/{id}/periodos-criticos` | Franjas caras de hoy de la vivienda del usuario (§4.2). | Sí (vivienda-api, tariff-service) |
 | GET | `/oportunidades/{no_contrato}/{cod_retail}` | Ranking de ventanas de oportunidad guardadas. | No |
 | POST | `/oportunidades/{no_contrato}/{cod_retail}/recalcular` | Recalcula ventanas y recomendaciones del contrato. | Sí |
 | GET | `/periodos-criticos/{no_contrato}/{cod_retail}` | Franjas de precio crítico de hoy. | Sí |
@@ -184,7 +185,7 @@ Repite el cálculo diario del contrato: reemplaza sus ventanas de hoy y las reco
 
 Calcula en el momento las franjas de precio crítico de **hoy** a partir de los precios de `tariff-service`. El resultado no se guarda.
 
-Una hora es crítica si su precio está en el 20 % más caro del día (percentil 80 de las horas que tienen precio). Las horas críticas consecutivas se agrupan en una sola franja.
+Una hora es crítica si su precio está en el 20 % más caro del día (percentil 80 de las horas que tienen precio) **y** por encima del promedio del día. La segunda condición evita que, en tarifas por franjas (valle, media, punta) con muchos precios repetidos, la franja media quede marcada como crítica, y que una tarifa plana tenga horas críticas. Las horas críticas consecutivas se agrupan en una sola franja.
 
 **Respuesta `200`**:
 
@@ -204,6 +205,28 @@ Una hora es crítica si su precio está en el 20 % más caro del día (percentil
 |---|---|
 | `404` | El contrato no existe. |
 | `502` | `tariff-service` no tiene precios o no responde. |
+
+### 4.2. `GET /viviendas/{id}/periodos-criticos` (frontend, HAR-30)
+
+Lo mismo para la vivienda del usuario, con su JWT y la tarifa de la ubicación de la vivienda (zona, mercado y estrato), como el ranking de §3.0. Si el mes no está publicado se usa el último publicado.
+
+**Respuesta `200`**:
+
+```json
+{
+  "idVivienda": 14,
+  "fecha": "2026-12-27",
+  "disponible": true,
+  "motivo": null,
+  "tarifa": { "mes": "2026-12", "vigente": true, "precioMin": 500.0, "precioMax": 1000.0, "precioPromedio": 708.33 },
+  "precios": [500.0, 500.0, "… 24 valores, uno por hora"],
+  "periodos": [
+    { "horaInicio": "18:00", "horaFin": "22:00", "horas": 4, "precioPromedio": 1000.0, "sobrePromedioPct": 41.2 }
+  ]
+}
+```
+
+`disponible = false` con `motivo` `SIN_UBICACION` (la vivienda no tiene ciudad o estrato) o `SIN_TARIFA` (no hay tarifa publicada). `401` sin token y `404` si la vivienda no es del usuario.
 
 ---
 

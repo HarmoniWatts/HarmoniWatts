@@ -93,3 +93,20 @@ def test_simular_cuesta_cada_dia_con_ese_uso_y_marca_confort_y_solapes():
 
 def test_simular_sin_ese_uso_devuelve_none():
     assert m.simular(perfil((0, 19, 1)), PRECIOS, set(), 8, 23, 2, [1]) is None
+
+
+def test_periodos_criticos_con_tarifa_por_franjas_solo_marcan_la_punta():
+    """HAR-30: valle 500, media 700, punta 1000 (18–22): solo la punta es crítica."""
+    from app.services.periodos_service import PeriodosService
+
+    precios = [500.0 if h == 23 or h < 4 else 1000.0 if 18 <= h < 22 else 700.0 for h in range(24)]
+    assert PeriodosService().detectar(precios) == [{"hora_inicio": 18, "hora_fin": 22, "precio_promedio": 1000.0}]
+
+
+def test_periodos_criticos_agrupa_franjas_separadas_y_omite_tarifa_plana():
+    from app.services.periodos_service import PeriodosService
+
+    precios = [100.0] * 24
+    precios[7] = precios[8] = precios[19] = precios[20] = precios[21] = 900.0
+    assert [(p["hora_inicio"], p["hora_fin"]) for p in PeriodosService().detectar(precios)] == [(7, 9), (19, 22)]
+    assert PeriodosService().detectar([300.0] * 24) == []
