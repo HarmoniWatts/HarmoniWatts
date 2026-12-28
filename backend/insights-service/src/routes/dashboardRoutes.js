@@ -43,6 +43,13 @@ import {
  *           type: string
  *           default: America/Bogota
  *         description: Zona horaria
+ *       - in: query
+ *         name: idVivienda
+ *         schema:
+ *           type: integer
+ *         description: >
+ *           Con idVivienda y el token del usuario, savingsAccumulatedCop es el ahorro de las
+ *           recomendaciones aceptadas o ajustadas este mes (HAR-18, savingsSource = recomendaciones)
  *     responses:
  *       200:
  *         description: KPIs del dashboard

@@ -61,6 +61,19 @@ export function contratoDesdeQuery(query) {
   return { noContrato, codComercializadora };
 }
 
+/**
+ * Ahorro del periodo del resumen (HAR-18). Con la vivienda, el de las recomendaciones aceptadas o
+ * ajustadas (optimization-service); sin ella o si el servicio falla, la estimación por tarifa.
+ */
+export function conAhorroReal(summaryData, ahorro) {
+  if (!ahorro) return { ...summaryData, savingsSource: 'estimacion_tarifa' };
+  return {
+    ...summaryData,
+    savingsAccumulatedCop: Math.round(ahorro.ahorro_total_cop),
+    savingsSource: 'recomendaciones',
+  };
+}
+
 class DashboardController {
   /**
    * GET /api/v1/dashboard/summary
@@ -83,8 +96,12 @@ class DashboardController {
         timezone
       );
       
+      const acceso = accesoVivienda(req);
+      const { from, to } = summaryData.savingsPeriod;
+      const ahorro = acceso ? await optimizationService.getAhorro(acceso, from, to) : null;
+
       // Crear y validar modelo
-      const summary = fromData(summaryData);
+      const summary = fromData(conAhorroReal(summaryData, ahorro));
       summary.validate();
       
       // Responder con el modelo

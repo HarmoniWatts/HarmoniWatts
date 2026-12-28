@@ -11,6 +11,7 @@ class DashboardSummary {
     currentTariffSlot,
     savingsAccumulatedCop,
     savingsPeriod,
+    savingsSource,
     nextHighTariffWindow
   }) {
     this.date = date;
@@ -21,6 +22,7 @@ class DashboardSummary {
     this.currentTariffSlot = currentTariffSlot;
     this.savingsAccumulatedCop = savingsAccumulatedCop;
     this.savingsPeriod = savingsPeriod;
+    this.savingsSource = savingsSource;
     this.nextHighTariffWindow = nextHighTariffWindow;
   }
 
@@ -54,6 +56,7 @@ class DashboardSummary {
       currentTariffSlot: this.currentTariffSlot,
       savingsAccumulatedCop: this.savingsAccumulatedCop,
       savingsPeriod: this.savingsPeriod,
+      savingsSource: this.savingsSource,
       nextHighTariffWindow: this.nextHighTariffWindow
     };
   }
