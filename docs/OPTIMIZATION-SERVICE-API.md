@@ -80,6 +80,7 @@ Todas las rutas llevan el prefijo `/api/v1/optimization`.
 | POST | `/viviendas/{id}/recomendaciones/lote/aceptar` | Acepta varias (§6.7). | Sí (vivienda-api) |
 | GET | `/viviendas/{id}/decisiones` | Historial de decisiones de la vivienda (§6.7). | Sí (vivienda-api) |
 | GET | `/viviendas/{id}/ahorro` | Ahorro acumulado de la vivienda (§7.3). | Sí (vivienda-api) |
+| GET · PUT | `/viviendas/{id}/preferencia` | Balance ahorro/confort de la vivienda; el PUT recalcula las recomendaciones de hoy (§6.8). | Sí (vivienda-api, electrodomesticos-api, tariff-service) |
 | GET | `/viviendas/{id}/periodos-criticos` | Franjas caras de hoy de la vivienda del usuario (§4.2). | Sí (vivienda-api, tariff-service) |
 | GET | `/oportunidades/{no_contrato}/{cod_retail}` | Ranking de ventanas de oportunidad guardadas. | No |
 | POST | `/oportunidades/{no_contrato}/{cod_retail}/recalcular` | Recalcula ventanas y recomendaciones del contrato. | Sí |
@@ -482,6 +483,38 @@ Cada recomendación de `GET /viviendas/{id}/recomendaciones` trae, además de lo
 Los eventos `recomendacion.aceptada|rechazada|ajustada` incluyen `id_vivienda` además del contrato.
 
 CORS: el servicio acepta `GET` y `POST` con las cabeceras `Authorization` y `Content-Type`.
+
+---
+
+### 6.8. Balance ahorro/confort (HAR-40)
+
+`GET /viviendas/{id}/preferencia` y `PUT /viviendas/{id}/preferencia` con el JWT del usuario. El valor se guarda en `preferenciaconfort.balance_ahorro_confort` (1 = máximo confort, 100 = máximo ahorro; por defecto 50).
+
+El motor de ventanas lo usa en cada uso de un electrodoméstico:
+
+| Balance | Desplazamiento máximo desde la hora habitual | Aprovechamiento mínimo de la diferencia de precio del día |
+|---|---|---|
+| 1 (máximo confort) | 2 h | 50 % |
+| 50 (por defecto) | 12 h | 25,3 % |
+| 100 (máximo ahorro) | todo el día (23 h) | cualquiera |
+
+Entre esos puntos se interpola de forma lineal. El aprovechamiento compara el ahorro del cambio con `kWh del uso × (precio máximo − precio mínimo del día)`. Es relativo a la tarifa a propósito: en Cali los precios del día varían ~2 % ($843–$861/kWh) y un mínimo en % del costo del uso dejaba sin recomendaciones a casi cualquier balance. Si el balance impide mover un uso que sí tenía una hora más barata, el electrodoméstico aparece en `descartados` con el motivo `PREFERENCIA`. El ranking de §3.0 incluye el campo `balance` con los valores aplicados.
+
+**`PUT` cuerpo**: `{ "balance": 75 }` (entero de 1 a 100; si no, `422`).
+
+**Respuesta `200`** (GET y PUT):
+
+```json
+{
+  "idVivienda": 14,
+  "elegido": true,
+  "balance": { "valor": 75, "desplazamientoMaxHoras": 18, "aprovechamientoMinimoPct": 12.6 },
+  "recalculado": true,
+  "recomendaciones": 3
+}
+```
+
+`recalculado` y `recomendaciones` solo vienen en el `PUT`: al guardar se recalculan las ventanas de hoy y se reemplazan las recomendaciones **pendientes** del día; las aceptadas, ajustadas o rechazadas se conservan. Si el recálculo falla, la preferencia queda guardada (`recalculado: false`) y la aplica el cálculo diario.
 
 ---
 

@@ -30,6 +30,8 @@ export class RecomendacionesHoyComponent {
   private readonly api = inject(RecomendacionesService);
 
   readonly idVivienda = input.required<number>();
+  /** Cambia cuando las recomendaciones se recalculan (p. ej. al guardar el balance, HAR-40). */
+  readonly version = input(0);
   /** Se emite después de cada decisión guardada (p. ej. para refrescar el ahorro). */
   readonly cambio = output<void>();
 
@@ -71,6 +73,7 @@ export class RecomendacionesHoyComponent {
   constructor() {
     effect(() => {
       this.idVivienda();
+      this.version();
       untracked(() => this.cargar());
     });
     inject(DestroyRef).onDestroy(() => this.sub?.unsubscribe());

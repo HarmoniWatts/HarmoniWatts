@@ -9,6 +9,7 @@ from app.domain.models import (
     DecisionRecomendacion,
     ClasificacionCarga,
     PlanHorario,
+    PreferenciaConfort,
 )
 
 
@@ -34,6 +35,22 @@ class OptimizationRepo:
         ).delete(synchronize_session=False)
         self.db.add_all(ventanas)
         self._commit()
+
+    def get_balance(self, id_vivienda: int) -> int | None:
+        """preferenciaconfort.balance_ahorro_confort de la vivienda (HAR-40); None si no lo ha elegido."""
+        p = self.db.query(PreferenciaConfort).filter(PreferenciaConfort.id_vivienda == id_vivienda).one_or_none()
+        return p.balance_ahorro_confort if p else None
+
+    def guardar_balance(self, id_vivienda: int, balance: int) -> PreferenciaConfort:
+        p = self.db.query(PreferenciaConfort).filter(PreferenciaConfort.id_vivienda == id_vivienda).one_or_none()
+        if p is None:
+            p = PreferenciaConfort(id_vivienda=id_vivienda, balance_ahorro_confort=balance)
+            self.db.add(p)
+        else:
+            p.balance_ahorro_confort = balance
+            p.fecha_actualizacion = datetime.utcnow()
+        self._commit()
+        return p
 
     def hay_ventanas(self, fecha: date) -> bool:
         return self.db.query(VentanaOportunidad.id_ventana).filter_by(fecha_calculo=fecha).first() is not None

@@ -50,7 +50,8 @@
       </section>
     }
     <app-periodos-criticos [idVivienda]="v.id" />
-    <app-recomendaciones-hoy [idVivienda]="v.id" (cambio)="onDecision()" />
+    <app-balance-confort [idVivienda]="v.id" (guardado)="onBalance()" />
+    <app-recomendaciones-hoy [idVivienda]="v.id" [version]="recalculos()" (cambio)="onDecision()" />
   }
 
   @if (ranking(); as r) {
@@ -132,6 +133,8 @@
                   {{ motivoLabel[d.motivo] }}
                   @if (d.motivo === 'SIN_HORARIO') {
                     · <a routerLink="/electrodomesticos" class="rc-link">Agregar horario</a>
+                  } @else if (d.motivo === 'PREFERENCIA') {
+                    · <a href="#bc-titulo" class="rc-link">Ajustar preferencia</a>
                   } @else if (d.motivo === 'CONFORT') {
                     · <a routerLink="/cuenta/confort" class="rc-link">Ver horarios</a>
                   }

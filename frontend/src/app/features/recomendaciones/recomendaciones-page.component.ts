@@ -7,6 +7,7 @@ import { OportunidadesService } from './oportunidades.service';
 import { RecomendacionesHoyComponent } from './recomendaciones-hoy.component';
 import { HistorialDecisionesComponent } from './historial-decisiones.component';
 import { PeriodosCriticosComponent } from './periodos-criticos.component';
+import { BalanceConfortComponent } from './balance-confort.component';
 import { RecomendacionesService } from './recomendaciones.service';
 import type { AhorroAcumulado } from './recomendaciones-guardadas.util';
 import { resumenAhorro } from './recomendaciones-guardadas.util';
@@ -17,7 +18,7 @@ import { cop, etiquetaCuando, etiquetaMes, etiquetaVentana, MOTIVO_LABEL } from 
 @Component({
   selector: 'app-recomendaciones-page',
   standalone: true,
-  imports: [RouterLink, ViviendaSelectorComponent, RecomendacionesHoyComponent, HistorialDecisionesComponent, PeriodosCriticosComponent],
+  imports: [RouterLink, ViviendaSelectorComponent, RecomendacionesHoyComponent, HistorialDecisionesComponent, PeriodosCriticosComponent, BalanceConfortComponent],
   templateUrl: './recomendaciones-page.component.html',
   styleUrl: './recomendaciones-page.component.css',
 })
@@ -33,6 +34,8 @@ export class RecomendacionesPageComponent {
   readonly resumenAhorro = resumenAhorro;
   /** Sube tras cada decisión: el historial (HAR-41) se vuelve a cargar. */
   readonly decisiones = signal(0);
+  /** Sube al guardar el balance (HAR-40): las recomendaciones de hoy se recalcularon. */
+  readonly recalculos = signal(0);
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
 
@@ -76,6 +79,11 @@ export class RecomendacionesPageComponent {
         this.loading.set(false);
       },
     });
+  }
+
+  onBalance(): void {
+    this.recalculos.update((n) => n + 1);
+    this.cargar();
   }
 
   onDecision(): void {

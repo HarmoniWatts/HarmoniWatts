@@ -10,6 +10,7 @@ import type {
 } from './recomendaciones-guardadas.util';
 import type { DecisionHistorial } from './historial.util';
 import type { PeriodosCriticos } from './periodos.util';
+import type { PreferenciaBalance } from './balance.util';
 
 /** Recomendaciones guardadas de la vivienda y las decisiones del usuario (optimization-service). */
 @Injectable({ providedIn: 'root' })
@@ -40,6 +41,16 @@ export class RecomendacionesService {
   rechazar(idVivienda: number, idRecomendacion: number, motivo: string | null): Observable<unknown> {
     const params = motivo ? new HttpParams().set('motivo', motivo) : undefined;
     return this.http.post(this.url(idVivienda, `/recomendaciones/${idRecomendacion}/rechazar`), {}, { params });
+  }
+
+  /** HAR-40: balance ahorro/confort de la vivienda (50 si no lo ha elegido). */
+  preferencia(idVivienda: number): Observable<PreferenciaBalance> {
+    return this.http.get<PreferenciaBalance>(this.url(idVivienda, '/preferencia'));
+  }
+
+  /** HAR-40: guarda el balance y recalcula las recomendaciones de hoy. */
+  guardarPreferencia(idVivienda: number, balance: number): Observable<PreferenciaBalance> {
+    return this.http.put<PreferenciaBalance>(this.url(idVivienda, '/preferencia'), { balance });
   }
 
   /** HAR-30: franjas de hoy con el precio en el 20 % más caro del día. */

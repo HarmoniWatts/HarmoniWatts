@@ -7,11 +7,13 @@ Las rutas por contrato (oportunidades, recomendaciones, decisiones…) son solo 
 from datetime import date
 
 from fastapi import APIRouter, Body, Depends, Path, Query
+from pydantic import BaseModel, Field
 
 from app.api.deps import (
     get_ahorro_service,
     get_decisiones_service,
     get_periodos_usuario_service,
+    get_preferencia_service,
     get_ranking_service,
     get_recomendaciones_service,
     get_simulacion_service,
@@ -33,6 +35,30 @@ async def oportunidades(
 ):
     """Ranking de ventanas de oportunidad de una vivienda del usuario (HAR-29)."""
     return await service.ranking_usuario(id_vivienda, authorization)
+
+
+class BalanceIn(BaseModel):
+    balance: int = Field(ge=1, le=100, description="1 = máximo confort … 100 = máximo ahorro")
+
+
+@router.get("/{id_vivienda}/preferencia")
+async def preferencia(
+    id_vivienda: int = Depends(vivienda_del_usuario),
+    service=Depends(get_preferencia_service),
+):
+    """Balance ahorro/confort de la vivienda y su efecto en las recomendaciones (HAR-40). Por defecto, 50."""
+    return service.obtener(id_vivienda)
+
+
+@router.put("/{id_vivienda}/preferencia")
+async def guardar_preferencia(
+    body: BalanceIn,
+    id_vivienda: int = Depends(vivienda_del_usuario),
+    authorization: str = Depends(token_usuario),
+    service=Depends(get_preferencia_service),
+):
+    """HAR-40. Guarda el balance y recalcula las ventanas y las recomendaciones pendientes de hoy."""
+    return await service.guardar(id_vivienda, body.balance, authorization)
 
 
 @router.get("/{id_vivienda}/periodos-criticos")

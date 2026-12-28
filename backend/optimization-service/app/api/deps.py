@@ -20,6 +20,7 @@ from app.services.plan_service import PlanService
 from app.services.decisiones_service import DecisionesService
 from app.services.simulacion_service import SimulacionService
 from app.services.ahorro_service import AhorroService
+from app.services.preferencia_service import PreferenciaService
 from app.events.publisher import EventPublisher
 
 
@@ -55,9 +56,9 @@ async def vivienda_del_usuario(
     return id_vivienda
 
 
-def get_ranking_service(http: HTTPClient = Depends(get_http_client)) -> VentanasService:
-    """Sin base de datos: el ranking del usuario se calcula en el momento."""
-    return VentanasService(UserClient(http), TariffClient(http), PredictionClient(http))
+def get_ranking_service(http: HTTPClient = Depends(get_http_client), db: Session = Depends(get_db)) -> VentanasService:
+    """El ranking del usuario se calcula en el momento; de la base de datos solo lee su balance (HAR-40)."""
+    return VentanasService(UserClient(http), TariffClient(http), PredictionClient(http), OptimizationRepo(db))
 
 
 def get_mongo_repo() -> MongoRepo:
@@ -106,6 +107,17 @@ def get_simulacion_service(
 ) -> SimulacionService:
     """HAR-36: necesita la tarifa, el confort y el perfil del aparato, además de la recomendación."""
     return SimulacionService(OptimizationRepo(db, mongo), UserClient(http), TariffClient(http))
+
+
+def get_preferencia_service(
+    db: Session = Depends(get_db),
+    mongo: MongoRepo = Depends(get_mongo_repo),
+    http: HTTPClient = Depends(get_http_client),
+) -> PreferenciaService:
+    """HAR-40: guarda el balance y recalcula las ventanas y recomendaciones de hoy de la vivienda."""
+    repo = OptimizationRepo(db, mongo)
+    ventanas = VentanasService(UserClient(http), TariffClient(http), PredictionClient(http), repo, mongo)
+    return PreferenciaService(repo, ventanas, RecomendacionesService(repo, mongo))
 
 
 def get_ahorro_service(db: Session = Depends(get_db), mongo: MongoRepo = Depends(get_mongo_repo)) -> AhorroService:
