@@ -119,12 +119,17 @@ class VentanasService:
     # ------------------------------------------------------------------
     # Cálculo diario (batch, eventos y /recalcular): se guarda en PostgreSQL y MongoDB
     # ------------------------------------------------------------------
-    async def calcular(self, no_contrato: str, cod_retail: str) -> list[VentanaOportunidad]:
+    async def vivienda_de_contrato(self, no_contrato: str, cod_retail: str) -> dict:
+        """{vivienda, bloques} del contrato, entre las viviendas con ubicación tarifaria."""
         for c in await self.user.listar_viviendas():
             v = c["vivienda"]
             if v.get("numeroContrato") == no_contrato and v.get("codComercializadora") == cod_retail:
-                return await self.calcular_vivienda(v, c["bloques"])
+                return c
         raise NotFoundError(f"No hay vivienda con ubicación tarifaria y contrato {no_contrato}/{cod_retail}")
+
+    async def calcular(self, no_contrato: str, cod_retail: str) -> list[VentanaOportunidad]:
+        c = await self.vivienda_de_contrato(no_contrato, cod_retail)
+        return await self.calcular_vivienda(c["vivienda"], c["bloques"])
 
     async def calcular_vivienda(self, vivienda: dict, bloques: list[dict]) -> list[VentanaOportunidad]:
         ahora = ahora_local()

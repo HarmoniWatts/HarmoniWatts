@@ -2,6 +2,7 @@ import logging
 from datetime import datetime, time
 
 from app.core.exceptions import InvalidInputError, NotFoundError
+from app.domain.alcance import Alcance
 
 logger = logging.getLogger(__name__)
 
@@ -25,35 +26,31 @@ class DecisionesService:
         self.mongo_repo = mongo_repo
         self.events = events
 
-    async def aceptar(self, no_contrato, cod_retail, id_recomendacion):
-        return await self._decidir(no_contrato, cod_retail, id_recomendacion, "aceptar")
+    async def aceptar(self, alcance: Alcance, id_recomendacion):
+        return await self._decidir(alcance, id_recomendacion, "aceptar")
 
-    async def rechazar(self, no_contrato, cod_retail, id_recomendacion, motivo):
-        return await self._decidir(
-            no_contrato, cod_retail, id_recomendacion, "rechazar", motivo_rechazo=motivo,
-        )
+    async def rechazar(self, alcance: Alcance, id_recomendacion, motivo):
+        return await self._decidir(alcance, id_recomendacion, "rechazar", motivo_rechazo=motivo)
 
-    async def ajustar(self, no_contrato, cod_retail, id_recomendacion, hora):
+    async def ajustar(self, alcance: Alcance, id_recomendacion, hora):
         try:
             hora_ajustada = time.fromisoformat(hora)
         except (TypeError, ValueError):
             raise InvalidInputError(f"Hora inválida: {hora!r}. Formato esperado HH:MM")
-        return await self._decidir(
-            no_contrato, cod_retail, id_recomendacion, "ajustar", hora_ajustada=hora_ajustada,
-        )
+        return await self._decidir(alcance, id_recomendacion, "ajustar", hora_ajustada=hora_ajustada)
 
-    async def aceptar_lote(self, no_contrato, cod_retail, ids):
+    async def aceptar_lote(self, alcance: Alcance, ids):
         results = []
         for id_recomendacion in ids:
             try:
-                decision = await self.aceptar(no_contrato, cod_retail, id_recomendacion)
+                decision = await self.aceptar(alcance, id_recomendacion)
                 results.append({"id_recomendacion": id_recomendacion, "success": True, "id_decision": decision.id_decision})
             except Exception as exc:
                 results.append({"id_recomendacion": id_recomendacion, "success": False, "error": str(exc)})
         return results
 
-    async def listar(self, no_contrato, cod_retail):
-        decisiones = self.pg_repo.listar_decisiones(no_contrato, cod_retail)
+    async def listar(self, alcance: Alcance):
+        decisiones = self.pg_repo.listar_decisiones(alcance)
         return [
             {
                 "id_decision": d.id_decision,
@@ -68,14 +65,17 @@ class DecisionesService:
             for d in decisiones
         ]
 
-    async def _decidir(self, no_contrato, cod_retail, id_recomendacion, accion, usuario=None, sesion=None, **campos):
+    async def _decidir(self, alcance: Alcance, id_recomendacion, accion, usuario=None, sesion=None, **campos):
         recomendacion = self.pg_repo.get_recomendacion(id_recomendacion)
-        if (
-            recomendacion is None
-            or recomendacion.no_contrato != no_contrato
-            or recomendacion.cod_comercializadora != cod_retail
-        ):
-            raise NotFoundError(f"Recomendación {id_recomendacion} no encontrada para el contrato")
+        if recomendacion is None or not alcance.incluye(recomendacion):
+            donde = "la vivienda" if alcance.id_vivienda is not None else "el contrato"
+            raise NotFoundError(f"Recomendación {id_recomendacion} no encontrada para {donde}")
+        # Contrato y vivienda salen de la recomendación: la ruta pudo identificarla por cualquiera de los dos
+        clave = {
+            "no_contrato": recomendacion.no_contrato,
+            "cod_comercializadora": recomendacion.cod_comercializadora,
+            "id_vivienda": recomendacion.id_vivienda,
+        }
 
         # 1) PostgreSQL: estado + decisión en una sola transacción
         d = self.pg_repo.registrar_decision(recomendacion, ESTADO_POR_ACCION[accion], accion, **campos)
@@ -83,9 +83,7 @@ class DecisionesService:
         # 2) MongoDB: detalle extendido. La decisión ya está guardada, así que un
         #    fallo aquí se registra en el log pero no rompe la petición.
         try:
-            await self.mongo_repo.log_decision_detalle({
-                "no_contrato": no_contrato,
-                "cod_comercializadora": cod_retail,
+            await self.mongo_repo.log_decision_detalle(clave | {
                 "id_decision": d.id_decision,
                 "id_recomendacion": id_recomendacion,
                 "decision": accion,
@@ -107,7 +105,12 @@ class DecisionesService:
         try:
             await self.events.publish(
                 EVENTO_POR_ACCION[accion],
-                {"no_contrato": no_contrato, "cod_retail": cod_retail, "id_recomendacion": id_recomendacion},
+                {
+                    "no_contrato": clave["no_contrato"],
+                    "cod_retail": clave["cod_comercializadora"],
+                    "id_vivienda": clave["id_vivienda"],
+                    "id_recomendacion": id_recomendacion,
+                },
             )
         except Exception:
             logger.exception("No se pudo publicar el evento de la decisión %s", d.id_decision)

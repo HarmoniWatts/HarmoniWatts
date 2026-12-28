@@ -1,0 +1,77 @@
+<section class="rh-card" aria-labelledby="rh-titulo">
+  <div class="rh-head">
+    <h2 id="rh-titulo" class="rh-title">Recomendaciones de hoy</h2>
+    <button type="button" class="rh-link" (click)="cargar()" [disabled]="loading()">Actualizar</button>
+  </div>
+  <p class="rh-sub">Tú decides: acepta las que te sirvan y rechaza las que no. Solo las aceptadas suman a tu ahorro.</p>
+
+  @if (error()) {
+    <p class="rh-msg rh-msg--error" role="alert">{{ error() }}</p>
+  }
+  @if (aviso()) {
+    <p class="rh-msg rh-msg--ok" role="status">{{ aviso() }}</p>
+  }
+  @if (loading()) {
+    <p class="rh-muted" role="status">Cargando…</p>
+  } @else {
+    <ul class="rh-lista">
+      @for (r of lista(); track r.id_recomendacion) {
+        <li class="rh-item" [class.rh-item--decidida]="r.estado !== 'pendiente'">
+          <div class="rh-cuerpo">
+            <h3>{{ r.nombre_electro ?? 'Electrodoméstico' }}</h3>
+            <p class="rh-accion">
+              Úsalo de {{ r.hora_inicio_sugerida }} a {{ r.hora_fin_sugerida }}
+              @if (r.hora_actual) {
+                <span class="rh-muted">en vez de las {{ r.hora_actual }}</span>
+              }
+            </p>
+            <p class="rh-ahorro">
+              Ahorras {{ cop(r.ahorro_estimado_eur) }} en este uso
+              @if (r.ahorro_mensual_cop) {
+                · {{ cop(r.ahorro_mensual_cop) }} al mes
+              }
+            </p>
+            @if (r.decision?.motivo_rechazo) {
+              <p class="rh-muted">Motivo: {{ r.decision?.motivo_rechazo }}</p>
+            }
+          </div>
+
+          <div class="rh-acciones">
+            @if (r.estado === 'pendiente') {
+              <button type="button" class="rh-btn rh-btn--ok" (click)="aceptar(r)" [disabled]="ocupada() !== null">
+                Aceptar
+              </button>
+              <button type="button" class="rh-btn" (click)="abrirRechazo(r)" [disabled]="ocupada() !== null">
+                Rechazar
+              </button>
+            } @else {
+              <span class="rh-estado" [class.rh-estado--no]="r.estado === 'descartada'">{{ etiquetaEstado(r) }}</span>
+            }
+          </div>
+
+          @if (rechazando() === r.id_recomendacion) {
+            <form class="rh-rechazo" (ngSubmit)="rechazar(r)">
+              <label for="rh-motivo-{{ r.id_recomendacion }}">¿Por qué no te sirve? (opcional)</label>
+              <select id="rh-motivo-{{ r.id_recomendacion }}" name="motivo" [(ngModel)]="motivoElegido">
+                <option value="">Sin motivo</option>
+                @for (m of motivos; track m) {
+                  <option [value]="m">{{ m }}</option>
+                }
+                <option value="otro">Otro…</option>
+              </select>
+              @if (motivoElegido === 'otro') {
+                <input name="otro" maxlength="255" placeholder="Escribe el motivo" [(ngModel)]="motivoOtro" />
+              }
+              <div class="rh-rechazo-btns">
+                <button type="submit" class="rh-btn" [disabled]="ocupada() !== null">Confirmar rechazo</button>
+                <button type="button" class="rh-link" (click)="cancelarRechazo()">Cancelar</button>
+              </div>
+            </form>
+          }
+        </li>
+      } @empty {
+        <li class="rh-muted">Hoy no hay recomendaciones guardadas. Se generan cada día con tu tarifa y tus horarios.</li>
+      }
+    </ul>
+  }
+</section>

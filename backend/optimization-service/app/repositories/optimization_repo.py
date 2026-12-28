@@ -1,5 +1,8 @@
 from datetime import date, datetime
 
+from sqlalchemy import and_
+
+from app.domain.alcance import Alcance
 from app.domain.models import (
     VentanaOportunidad,
     Recomendacion,
@@ -52,23 +55,29 @@ class OptimizationRepo:
             query = query.filter(VentanaOportunidad.fecha_calculo == fecha)
         return query.order_by(VentanaOportunidad.fecha_calculo.desc(), VentanaOportunidad.posicion).all()
 
-    def delete_recomendaciones_pendientes(self, no_contrato: str, cod_comercializadora: str, fecha: date):
+    def listar_ventanas_vivienda(self, id_vivienda: int, fecha: date) -> list[VentanaOportunidad]:
+        return (
+            self.db.query(VentanaOportunidad)
+            .filter(VentanaOportunidad.id_vivienda == id_vivienda, VentanaOportunidad.fecha_calculo == fecha)
+            .order_by(VentanaOportunidad.posicion)
+            .all()
+        )
+
+    def delete_recomendaciones_pendientes(self, id_vivienda: int, fecha: date):
         # Solo las pendientes: las ya aceptadas/rechazadas conservan su decisión.
         self.db.query(Recomendacion).filter(
-            Recomendacion.no_contrato == no_contrato,
-            Recomendacion.cod_comercializadora == cod_comercializadora,
+            Recomendacion.id_vivienda == id_vivienda,
             Recomendacion.fecha_propuesta == fecha,
             Recomendacion.estado == "pendiente",
         ).delete(synchronize_session=False)
         self._commit()
 
-    def electros_decididos(self, no_contrato: str, cod_comercializadora: str, fecha: date) -> set[int]:
+    def electros_decididos(self, id_vivienda: int, fecha: date) -> set[int]:
         """Electrodomésticos cuya recomendación del día ya se aceptó o descartó."""
         return {
             id_electro
             for (id_electro,) in self.db.query(Recomendacion.id_electro).filter(
-                Recomendacion.no_contrato == no_contrato,
-                Recomendacion.cod_comercializadora == cod_comercializadora,
+                Recomendacion.id_vivienda == id_vivienda,
                 Recomendacion.fecha_propuesta == fecha,
                 Recomendacion.estado != "pendiente",
             )
@@ -79,6 +88,28 @@ class OptimizationRepo:
     # ------------------------------------------------------------------
     def get_recomendacion(self, id_recomendacion: int) -> Recomendacion | None:
         return self.db.get(Recomendacion, id_recomendacion)
+
+    def listar_recomendaciones_vivienda(self, id_vivienda: int, fecha: date, estado: str | None = None):
+        """[(Recomendacion, VentanaOportunidad | None, DecisionRecomendacion | None)] del día.
+
+        La ventana aporta el nombre del electrodoméstico, la hora habitual y el ahorro mensual.
+        """
+        query = (
+            self.db.query(Recomendacion, VentanaOportunidad, DecisionRecomendacion)
+            .outerjoin(
+                VentanaOportunidad,
+                and_(
+                    VentanaOportunidad.id_vivienda == Recomendacion.id_vivienda,
+                    VentanaOportunidad.id_electro == Recomendacion.id_electro,
+                    VentanaOportunidad.fecha_calculo == Recomendacion.fecha_propuesta,
+                ),
+            )
+            .outerjoin(DecisionRecomendacion, DecisionRecomendacion.id_recomendacion == Recomendacion.id_recomendacion)
+            .filter(Recomendacion.id_vivienda == id_vivienda, Recomendacion.fecha_propuesta == fecha)
+        )
+        if estado:
+            query = query.filter(Recomendacion.estado == estado)
+        return query.order_by(Recomendacion.prioridad.asc(), Recomendacion.id_recomendacion.asc()).all()
 
     def registrar_decision(
         self,
@@ -113,15 +144,18 @@ class OptimizationRepo:
         self.db.refresh(d)
         return d
 
-    def listar_decisiones(self, no_contrato: str, cod_comercializadora: str):
-        return (
-            self.db.query(DecisionRecomendacion)
-            .join(Recomendacion, DecisionRecomendacion.id_recomendacion == Recomendacion.id_recomendacion)
-            .filter(Recomendacion.no_contrato == no_contrato)
-            .filter(Recomendacion.cod_comercializadora == cod_comercializadora)
-            .order_by(DecisionRecomendacion.fecha_decision.desc())
-            .all()
+    def listar_decisiones(self, alcance: Alcance):
+        query = self.db.query(DecisionRecomendacion).join(
+            Recomendacion, DecisionRecomendacion.id_recomendacion == Recomendacion.id_recomendacion
         )
+        if alcance.id_vivienda is not None:
+            query = query.filter(Recomendacion.id_vivienda == alcance.id_vivienda)
+        else:
+            query = query.filter(
+                Recomendacion.no_contrato == alcance.no_contrato,
+                Recomendacion.cod_comercializadora == alcance.cod_retail,
+            )
+        return query.order_by(DecisionRecomendacion.fecha_decision.desc()).all()
 
     def save_plan(self, no_contrato: str, cod_comercializadora: str, fecha: date, plan: list):
         # UNIQUE (contrato, fecha, version): se actualiza si ya existe.

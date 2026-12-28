@@ -20,7 +20,8 @@ const insightsService = new InsightsService(consumptionService, predictionServic
 const tariffService = new TariffService();
 const comfortService = new ComfortService();
 const alertsService = new AlertsService(consumptionService, tariffService, comfortService);
-const recommendationsService = new RecommendationsService(tariffService, comfortService, new OptimizationService());
+const optimizationService = new OptimizationService();
+const recommendationsService = new RecommendationsService(tariffService, comfortService, optimizationService);
 
 /** Vivienda + token del usuario para leer sus horarios de confort (HAR-4), o null. */
 export function accesoVivienda(req) {
@@ -184,12 +185,50 @@ class DashboardController {
     }
   }
 
+  /** POST /api/v1/recommendations/:id/apply?idVivienda= — acepta la recomendación (HAR-35). */
   static async postRecommendationApply(req, res) {
-    res.status(200).json({ ok: true, id: req.params.id, action: 'apply' });
+    return DashboardController.decidir(req, res, 'apply');
   }
 
+  /** POST /api/v1/recommendations/:id/dismiss?idVivienda=&motivo= — la rechaza (HAR-35). */
   static async postRecommendationDismiss(req, res) {
-    res.status(200).json({ ok: true, id: req.params.id, action: 'dismiss' });
+    return DashboardController.decidir(req, res, 'dismiss');
+  }
+
+  /**
+   * Las recomendaciones guardadas (id numérico) se registran en optimization-service con el token
+   * del usuario, que comprueba que la vivienda sea suya. Los consejos generales y las ventanas sin
+   * guardar (id con texto) no tienen nada que registrar: se confirman sin persistir.
+   */
+  static async decidir(req, res, action, servicio = optimizationService) {
+    const id = String(req.params.id ?? '');
+    if (!/^\d{1,18}$/.test(id)) {
+      return res.status(200).json({ ok: true, id, action, persisted: false });
+    }
+    const acceso = accesoVivienda(req);
+    if (!acceso) {
+      return res.status(400).json({
+        error: 'Bad Request',
+        message: 'idVivienda (query) and the Authorization header are required',
+        code: 'MISSING_VIVIENDA',
+      });
+    }
+    const motivo = typeof req.query?.motivo === 'string' ? req.query.motivo.slice(0, 255) : undefined;
+    try {
+      await servicio.decidir(acceso, id, action === 'apply' ? 'aceptar' : 'rechazar', motivo);
+      return res.status(200).json({ ok: true, id, action, persisted: true });
+    } catch (e) {
+      const status = e.response?.status;
+      if ([401, 404, 422].includes(status)) {
+        return res.status(status).json(e.response.data ?? { error: 'Error' });
+      }
+      console.error('No se pudo registrar la decisión:', e.message);
+      return res.status(502).json({
+        error: 'Bad Gateway',
+        message: 'optimization-service no pudo registrar la decisión',
+        code: 'DEPENDENCY_ERROR',
+      });
+    }
   }
 
   /**

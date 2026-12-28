@@ -2,7 +2,7 @@ import pkg from 'moment-timezone';
 import { defaultTimezone, tariffBands } from '../config/index.js';
 import { porHora } from '../utils/alertas.js';
 import { intervalos, minutoSemana } from '../utils/confort.js';
-import { desdeOportunidades, recomendaciones } from '../utils/recomendaciones.js';
+import { desdeOportunidades, desdeRecomendaciones, recomendaciones } from '../utils/recomendaciones.js';
 
 const { tz } = pkg;
 
@@ -28,6 +28,12 @@ class RecommendationsService {
    * @param enActual si se consulta el momento actual: solo entonces aplican las ventanas calculadas
    */
   async getRecommendations(ubicacion, acceso, desde, enActual = false) {
+    if (enActual) {
+      // Guardadas (con id para decidir). Si hoy ya hay, se muestran solo las pendientes: las ya
+      // decididas no vuelven a aparecer aunque el ranking las siga calculando.
+      const guardadas = await this.optimizationService?.getRecomendaciones?.(acceso);
+      if (guardadas?.length) return desdeRecomendaciones(guardadas);
+    }
     const oportunidades = enActual ? await this.optimizationService?.getOportunidades(acceso) : null;
     if (oportunidades) return desdeOportunidades(oportunidades);
 

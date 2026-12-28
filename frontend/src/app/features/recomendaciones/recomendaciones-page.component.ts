@@ -4,14 +4,15 @@ import { Subscription } from 'rxjs';
 import { ViviendaContextService } from '../vivienda/vivienda-context.service';
 import { ViviendaSelectorComponent } from '../vivienda/vivienda-selector.component';
 import { OportunidadesService } from './oportunidades.service';
+import { RecomendacionesHoyComponent } from './recomendaciones-hoy.component';
 import type { RankingOportunidades } from './oportunidades.util';
 import { cop, etiquetaCuando, etiquetaMes, etiquetaVentana, MOTIVO_LABEL } from './oportunidades.util';
 
-/** Ranking de ventanas de oportunidad de la vivienda activa (HAR-29). */
+/** Recomendaciones de hoy (HAR-35) y ranking de ventanas de oportunidad de la vivienda activa (HAR-29). */
 @Component({
   selector: 'app-recomendaciones-page',
   standalone: true,
-  imports: [RouterLink, ViviendaSelectorComponent],
+  imports: [RouterLink, ViviendaSelectorComponent, RecomendacionesHoyComponent],
   templateUrl: './recomendaciones-page.component.html',
   styleUrl: './recomendaciones-page.component.css',
 })

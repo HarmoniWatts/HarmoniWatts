@@ -15,6 +15,25 @@ function tramos(horas) {
   return out.map(([a, b]) => `entre las ${hh(a)} y las ${hh(b)}`).join(' o ');
 }
 
+/**
+ * Recomendaciones guardadas en optimization-service (HAR-34): solo las pendientes. El id es el
+ * id_recomendacion, así Aplicar / Ignorar quedan registrados (HAR-35, HAR-41).
+ */
+export function desdeRecomendaciones(recomendaciones) {
+  return recomendaciones
+    .filter((r) => r.estado === 'pendiente')
+    .map((r) => ({
+      id: String(r.id_recomendacion),
+      title: `${r.nombre_electro ?? 'Electrodoméstico'}: mejor a las ${r.hora_inicio_sugerida}`,
+      body: r.hora_actual
+        ? `Pagas menos que a las ${r.hora_actual}, tu hora habitual, y respeta tus horarios de confort.`
+        : 'Pagas menos que a tu hora habitual y respeta tus horarios de confort.',
+      suggestedStart: r.inicio,
+      estimatedSavingsCop: r.ahorro_mensual_cop ?? undefined,
+      priority: r.prioridad,
+    }));
+}
+
 /** Ventanas de oportunidad de optimization-service como recomendaciones, ya en orden de ahorro (HAR-29). */
 export function desdeOportunidades(oportunidades) {
   return oportunidades.map(({ idElectro, nombre, posicion, ahorroMensualCop, proxima }) => ({
