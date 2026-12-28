@@ -5,7 +5,80 @@
 
 ---
 
-## Calendario de Sprints
+## Plan vigente (15 de diciembre de 2026)
+
+Los releases, sprints e historias se gestionan en Jira (proyecto HAR). El calendario y las historias HU-xx de las secciones siguientes son el plan inicial y quedan como referencia.
+
+| Release | Entrega | Estado | Contenido |
+|---------|---------|--------|-----------|
+| Release 1 | 17 abr 2026 | Publicado | Creación de usuarios, electrodomésticos y consultas |
+| Release 2 | 06 nov 2026 | Publicado | Plataforma conectada al componente inteligente y DevOps en la nube |
+| Release 3 | **28 dic 2026** (antes 18 dic) | En curso | Predicción en el dashboard, confort, ventanas de oportunidad y recomendaciones accionables |
+
+### Velocidad
+
+152 SP certificados en 8 sprints: **19 SP por sprint** en promedio. El Sprint 8 certificó 29 de 29 SP (5 de 5 historias).
+
+### Release 3: hasta el Sprint 9
+
+El Release 3 llega hasta el Sprint 9. No se vincula ninguna otra historia a esta versión.
+
+| Sprint | Historias | SP | Estado |
+|--------|-----------|----|--------|
+| Sprint 7 | HAR-17, HAR-20, HAR-21, HAR-25 | 17 | Certificado |
+| Sprint 8 | HAR-4, HAR-27, HAR-28, HAR-29, HAR-68 | 29 | Certificado |
+| Sprint 9 | HAR-18, HAR-30, HAR-34, HAR-35, HAR-36, HAR-37, HAR-40, HAR-41 | 23 | Pendiente |
+| **Total** | 17 historias | **69** | 46 SP certificados |
+
+Las épicas HAR-54, HAR-56 y HAR-57 no llevan la versión Release 3, porque incluyen historias que no se van a trabajar. Sus historias de los Sprints 8 y 9 sí la llevan.
+
+### Alcance del Sprint 9 (14 – 28 dic 2026)
+
+Puntos reestimados por Christian Rosero el 15 de diciembre: el sprint pasa de 35 a 23 SP, porque buena parte del backend ya se entregó con HAR-29. Se trabaja en este orden:
+
+| Bloque | Historia | SP antes | SP | Qué falta para cerrarla |
+|--------|----------|----------|----|-------------------------|
+| 1 | HAR-34 Recomendaciones accionables | 5 | 3 | Pantalla con la lista de recomendaciones: qué hacer, a qué hora y ahorro estimado |
+| 1 | HAR-35 Aceptación de recomendaciones | 3 | 2 | Botones de aceptar y rechazar, con motivo opcional |
+| 1 | HAR-37 Programación en lote | 3 | 2 | Selección múltiple y botón para aceptar en lote |
+| 1 | HAR-41 Registro de decisiones | 5 | 3 | Ejecutar la migración, verificar el despliegue y mostrar el historial de decisiones |
+| 1 | HAR-36 Ajuste de recomendaciones | 5 | 2 | Selector de hora conectado a la simulación y al ajuste. El impacto real en costo y confort queda como mejora posterior |
+| 2 | HAR-18 Ahorro acumulado | 3 | 3 | Sumar el ahorro de las recomendaciones aceptadas e indicador en el dashboard |
+| 2 | HAR-30 Períodos críticos | 3 | 3 | Alerta, umbral relativo configurable y persistencia |
+| 2 | HAR-40 Balance costo-confort | 8 | 5 | Deslizador, guardar el valor por usuario y usarlo en el cálculo de las ventanas |
+| | **Total** | **35** | **23** | Bloque 1: 12 SP. Bloque 2: 11 SP |
+
+Los 23 SP siguen por encima de la velocidad promedio (19). El bloque 1 es la prioridad; del bloque 2, HAR-40 cede primero.
+
+**Decisiones pendientes del PO:** aceptar el ahorro estimado en lugar del medido (HAR-18), y aceptar el ajuste sin recalcular el impacto en costo y confort, con el aprendizaje como «registrado» (HAR-36).
+
+### Fuera del Release 3
+
+Ocho historias (42 SP) no entran en el Release 3. El equipo les cambió el estado en Jira el 15 de diciembre. Los puntos de estos estados no cuentan como velocidad.
+
+**FUERA DE ALCANCE (21 SP):** no se desarrollarán en este proyecto.
+
+| Historia | SP | Motivo |
+|----------|----|--------|
+| HAR-19 Indicadores de confort | 3 | No se registran los datos de temperatura que pide. En Jira queda descrito un índice de confort simple como alternativa |
+| HAR-31 Recomendación de tarifa óptima | 5 | Exige un catálogo de ofertas de los comercializadores; la propuesta optimiza dentro de la tarifa vigente |
+| HAR-45 Reporte de ahorro real | 5 | Sin usuarios reales no hay ahorro real que medir; el estimado lo cubre HAR-18 |
+| HAR-46 Informe mensual consolidado | 5 | La propuesta no incluye informes descargables; el dashboard cubre la consulta |
+| HAR-47 Exportación de datos | 3 | La exportación no figura entre las funcionalidades de la propuesta |
+
+**APLAZADO (21 SP):** siguen siendo válidas, pero se posponen para después de esta entrega.
+
+| Historia | SP | Qué tener en cuenta al retomarla |
+|----------|----|----------------------------------|
+| HAR-33 Plan horario óptimo | 8 | Alcance reducido: vista del plan diario, sin potencia simultánea ni optimización global |
+| HAR-39 Recordatorios proactivos | 5 | Alcance reducido: alerta dentro de la aplicación, sin notificaciones push, posponer ni historial |
+| HAR-48 Comparativa con hogares similares | 8 | Necesita datos de otros hogares reales y su consentimiento |
+
+El alcance reducido de HAR-19, HAR-33 y HAR-39 está en los comentarios de Jira como acuerdo con el PO; falta adjuntar la evidencia.
+
+---
+
+## Calendario de Sprints (plan inicial)
 
 | Sprint | Período | Momento |
 |--------|---------|---------|
