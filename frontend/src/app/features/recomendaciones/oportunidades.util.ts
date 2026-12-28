@@ -31,7 +31,7 @@ export interface Oportunidad {
   ventanas: VentanaSemanal[];
 }
 
-export type MotivoDescarte = 'NO_OPTIMIZABLE' | 'SIN_HORARIO' | 'USO_CONTINUO' | 'CONFORT' | 'MEJOR_HORA';
+export type MotivoDescarte = 'NO_OPTIMIZABLE' | 'SIN_HORARIO' | 'USO_CONTINUO' | 'CONFORT' | 'MEJOR_HORA' | 'PREFERENCIA';
 
 export interface RankingOportunidades {
   idVivienda: number;
@@ -50,6 +50,7 @@ export interface RankingOportunidades {
 export const MOTIVO_LABEL: Record<MotivoDescarte, string> = {
   MEJOR_HORA: 'Ya lo usas a la mejor hora',
   CONFORT: 'Las horas más baratas se cruzan con tus horarios de confort',
+  PREFERENCIA: 'Con tu preferencia de confort, moverlo no compensa',
   SIN_HORARIO: 'Falta registrar su horario de uso',
   NO_OPTIMIZABLE: 'De uso fijo: no está marcado como optimizable',
   USO_CONTINUO: 'Funciona todo el día',

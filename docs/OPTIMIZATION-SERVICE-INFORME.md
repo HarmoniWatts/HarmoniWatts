@@ -341,7 +341,6 @@ En la construcción apareció un problema: cuando un endpoint interno lanzaba `R
 
 | Limitación | Efecto | Trabajo futuro |
 |---|---|---|
-| Balance ahorro/confort fijo en 50 | No refleja la preferencia del usuario (HAR-40). | Exponer `preferenciaconfort` por contrato y el deslizador en la interfaz. |
 | Horas desplazables fijas en 3, sin límite real de desplazamiento | Una ventana puede quedar lejos de la hora habitual. | Agregar el dato a `electrodomesticos-api` y limitar la búsqueda a `hora_habitual ± horas_desplazables`. |
 | Algoritmo voraz, de una hora de uso, aparato por aparato | No hay una optimización global ni se considera la potencia simultánea. | Formular el plan diario como un problema de optimización con restricciones (HAR-33). |
 | Las decisiones no retroalimentan el modelo | No hay aprendizaje todavía (HAR-41). | Usar `detalle_decisiones` para ajustar las prioridades o el balance por usuario. |

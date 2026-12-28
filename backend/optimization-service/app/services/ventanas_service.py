@@ -22,12 +22,24 @@ class VentanasService:
         self.pg_repo = pg_repo
         self.mongo_repo = mongo_repo
 
+    def balance(self, id_vivienda: int) -> motor.Balance:
+        """Preferencia ahorro/confort guardada (HAR-40); sin base de datos o sin fila, la de por defecto (50)."""
+        valor = self.pg_repo.get_balance(id_vivienda) if self.pg_repo is not None else None
+        return motor.Balance.de(valor)
+
     async def ranking_usuario(self, id_vivienda: int, authorization: str) -> dict:
         """Ranking calculado en el momento: refleja siempre la tarifa, la predicción y el confort vigentes."""
         vivienda, bloques, electros = await self.user.contexto_usuario(id_vivienda, authorization)
-        return await self.ranking(vivienda, bloques, electros)
+        return await self.ranking(vivienda, bloques, electros, balance=self.balance(id_vivienda))
 
-    async def ranking(self, vivienda: dict, bloques: list[dict], electros: list[dict], ahora: datetime | None = None):
+    async def ranking(
+        self,
+        vivienda: dict,
+        bloques: list[dict],
+        electros: list[dict],
+        ahora: datetime | None = None,
+        balance: motor.Balance | None = None,
+    ):
         ahora = ahora or ahora_local()
         base = {
             "idVivienda": vivienda["id"],
@@ -37,6 +49,7 @@ class VentanasService:
             "tarifa": None,
             "prediccionUsada": False,
             "horariosConfort": len(bloques),
+            "balance": balance.to_dict() if balance else None,
             "ahorroMensualCop": 0,
             "oportunidades": [],
             "descartados": [],
@@ -60,7 +73,7 @@ class VentanasService:
         for e in electros:
             if not e.get("activo", True):
                 continue
-            res = self._calcular(e, precios, bloqueadas, demanda)
+            res = self._calcular(e, precios, bloqueadas, demanda, balance)
             datos = {"idElectro": e["id"], "nombre": e["nombre"], "tipoCodigo": e.get("tipoCodigo")}
             if res.motivo:
                 descartados.append(datos | {"motivo": res.motivo})
@@ -70,7 +83,9 @@ class VentanasService:
         for i, o in enumerate(oportunidades, 1):
             o["posicion"] = i
         # Primero los que el usuario puede resolver (completar el horario o cambiar el confort)
-        orden = [motor.SIN_HORARIO, motor.CONFORT, motor.MEJOR_HORA, motor.USO_CONTINUO, motor.NO_OPTIMIZABLE]
+        orden = [
+            motor.SIN_HORARIO, motor.CONFORT, motor.PREFERENCIA, motor.MEJOR_HORA, motor.USO_CONTINUO, motor.NO_OPTIMIZABLE,
+        ]
         descartados.sort(key=lambda d: orden.index(d["motivo"]))
         return base | {
             "disponible": True,
@@ -87,13 +102,13 @@ class VentanasService:
         }
 
     @staticmethod
-    def _calcular(e: dict, precios, bloqueadas, demanda) -> motor.Resultado:
+    def _calcular(e: dict, precios, bloqueadas, demanda, balance=None) -> motor.Resultado:
         if not e.get("optimizable"):
             return motor.Resultado(motivo=motor.NO_OPTIMIZABLE)
         # 0 h = sin franjas ni potencia; 168 h = potencia sin franjas («siempre encendido»)
         if not 0 < (e.get("horasSemana") or 0) < motor.HORAS_SEMANA:
             return motor.Resultado(motivo=motor.SIN_HORARIO)
-        return motor.calcular(e["perfilSemanal"], precios, bloqueadas, demanda)
+        return motor.calcular(e["perfilSemanal"], precios, bloqueadas, demanda, balance)
 
     @staticmethod
     def _oportunidad(res: motor.Resultado, ahora: datetime) -> dict:
@@ -131,10 +146,13 @@ class VentanasService:
         c = await self.vivienda_de_contrato(no_contrato, cod_retail)
         return await self.calcular_vivienda(c["vivienda"], c["bloques"])
 
-    async def calcular_vivienda(self, vivienda: dict, bloques: list[dict]) -> list[VentanaOportunidad]:
+    async def calcular_vivienda(
+        self, vivienda: dict, bloques: list[dict], electros: list[dict] | None = None
+    ) -> list[VentanaOportunidad]:
         ahora = ahora_local()
-        electros = await self.user.estimacion_interna(vivienda["id"])
-        r = await self.ranking(vivienda, bloques, electros, ahora)
+        if electros is None:
+            electros = await self.user.estimacion_interna(vivienda["id"])
+        r = await self.ranking(vivienda, bloques, electros, ahora, balance=self.balance(vivienda["id"]))
         filas = [self._fila(o, vivienda, ahora) for o in r["oportunidades"]]
         self.pg_repo.reemplazar_ventanas_del_dia(vivienda["id"], ahora.date(), filas)
         await self.mongo_repo.log_ranking(r, vivienda)

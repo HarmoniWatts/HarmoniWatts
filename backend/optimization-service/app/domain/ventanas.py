@@ -16,6 +16,44 @@ SIN_HORARIO = "SIN_HORARIO"
 USO_CONTINUO = "USO_CONTINUO"
 CONFORT = "CONFORT"
 MEJOR_HORA = "MEJOR_HORA"
+PREFERENCIA = "PREFERENCIA"  # el balance ahorro/confort del usuario no deja moverlo (HAR-40)
+
+# Balance ahorro/confort (preferenciaconfort.balance_ahorro_confort): 1 = máximo confort, 100 = máximo ahorro
+BALANCE_MIN, BALANCE_MAX, BALANCE_DEFECTO = 1, 100, 50
+DESPLAZAMIENTO_MIN_H = 2  # con máximo confort, el uso se mueve como mucho 2 h
+AHORRO_MIN_PCT_CONFORT = 25.0  # y solo si ese uso cuesta al menos 25 % menos
+
+
+@dataclass(frozen=True)
+class Balance:
+    """Cuánto se puede alejar un uso de su hora habitual y cuánto debe ahorrar para proponerlo (HAR-40)."""
+
+    valor: int
+    desplazamiento_max: int  # horas, 2–23
+    ahorro_min_pct: float  # % del costo del uso, 0–25
+
+    @classmethod
+    def de(cls, valor: int | None) -> "Balance":
+        """Interpola entre máximo confort (1: ±2 h y ≥ 25 %) y máximo ahorro (100: todo el día, cualquier ahorro)."""
+        v = BALANCE_DEFECTO if valor is None else max(BALANCE_MIN, min(BALANCE_MAX, int(valor)))
+        t = (v - BALANCE_MIN) / (BALANCE_MAX - BALANCE_MIN)
+        return cls(
+            valor=v,
+            desplazamiento_max=round(DESPLAZAMIENTO_MIN_H + t * (23 - DESPLAZAMIENTO_MIN_H)),
+            ahorro_min_pct=round((1 - t) * AHORRO_MIN_PCT_CONFORT, 1),
+        )
+
+    def permite(self, inicio: int, actual: int, costo: float, costo_actual: float) -> bool:
+        if abs(inicio - actual) > self.desplazamiento_max:
+            return False
+        return costo_actual > 0 and (costo_actual - costo) / costo_actual * 100 >= self.ahorro_min_pct - 1e-9
+
+    def to_dict(self) -> dict:
+        return {
+            "valor": self.valor,
+            "desplazamientoMaxHoras": self.desplazamiento_max,
+            "ahorroMinimoPct": self.ahorro_min_pct,
+        }
 
 
 @dataclass
@@ -93,12 +131,14 @@ def calcular(
     precios: list[float],
     bloqueadas: set[int],
     demanda: list[float] | None = None,
+    balance: Balance | None = None,
 ) -> Resultado:
     """Mejor hora de cada uso de un electrodoméstico desplazable.
 
     perfil: kWh por [día 0–6][hora 0–23]. precios: COP/kWh de las 24 horas.
     demanda: consumo previsto del hogar por hora del día; desempata entre horas de igual costo.
     Cada uso empieza en su mismo día y el ciclo completo queda fuera de los bloques de confort.
+    balance: preferencia ahorro/confort del usuario (HAR-40); None = sin límite (máximo ahorro).
     """
     semana = [k for dia in perfil for k in dia]
     usos = sesiones(semana)
@@ -110,7 +150,7 @@ def calcular(
 
     demanda = demanda or [0.0] * 24
     ocupadas = {h for h, k in enumerate(semana) if k > 0}
-    ventanas, frenado_por_confort = [], False
+    ventanas, frenado_por_confort, frenado_por_balance = [], False, False
     for actual, kwh in usos:
         n = len(kwh)
         costo_actual = _costo(actual, kwh, precios)
@@ -125,6 +165,9 @@ def calcular(
             if horas & bloqueadas:
                 frenado_por_confort |= costo < costo_actual - 1e-6
                 continue
+            if balance is not None and not balance.permite(inicio, actual, costo, costo_actual):
+                frenado_por_balance |= costo < costo_actual - 1e-6
+                continue
             # 1) menor costo, 2) menor demanda prevista del hogar, 3) lo más cerca de la hora habitual
             clave = (round(costo, 6), round(sum(demanda[h % 24] for h in horas), 6), abs(inicio - actual))
             if mejor is None or clave < mejor[0]:
@@ -138,7 +181,7 @@ def calcular(
     res = Resultado(ventanas, costo_semana=costo_semana)
     if res.ahorro_mes < AHORRO_MINIMO_MES:
         res.ventanas = []
-        res.motivo = CONFORT if frenado_por_confort else MEJOR_HORA
+        res.motivo = CONFORT if frenado_por_confort else PREFERENCIA if frenado_por_balance else MEJOR_HORA
     return res
 
 
