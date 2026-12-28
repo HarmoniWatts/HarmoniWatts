@@ -2,11 +2,350 @@
   "info": {
     "_postman_id": "a767f194-1f1d-4fde-9785-86b37de7132b",
     "name": "HarmoniWatts - Optimization Service",
-    "description": "Colección para probar los endpoints del optimization-service. Configure baseUrl, noContrato, codRetail e idRecomendacion en las variables de colección. El servicio no exige autenticación.",
+    "description": "Colección para probar los endpoints del optimization-service.\n\n- Rutas por contrato (Oportunidades, Períodos críticos, Cargas flexibles, Recomendaciones, Plan horario, Decisiones): solo entre servicios; envían el header X-Service-Token con la variable serviceToken (= HW_SERVICE_TOKEN del servicio). Sin él responden 401.\n- Rutas del usuario (/viviendas/{id}/...): para el frontend; envían Authorization: Bearer {{userToken}} (JWT de Keycloak). La vivienda debe ser del usuario, si no responden 404.\n\nConfigure las variables de colección: baseUrl, serviceToken, noContrato, codRetail, userToken, idVivienda, idRecomendacion, hora, fecha, desde y hasta.",
     "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json",
     "_exporter_id": "49208899"
   },
   "item": [
+    {
+      "name": "Rutas del usuario",
+      "description": "Rutas para el frontend. Usan el JWT del usuario (variable userToken) y validan con vivienda-api que la vivienda sea suya: 404 si no lo es.",
+      "auth": {
+        "type": "bearer",
+        "bearer": [
+          {
+            "key": "token",
+            "value": "{{userToken}}",
+            "type": "string"
+          }
+        ]
+      },
+      "item": [
+        {
+          "name": "Oportunidades de la vivienda",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/viviendas/:id_vivienda/oportunidades",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "viviendas",
+                ":id_vivienda",
+                "oportunidades"
+              ],
+              "variable": [
+                {
+                  "key": "id_vivienda",
+                  "value": "{{idVivienda}}"
+                }
+              ]
+            },
+            "description": "HAR-29. Ranking de ventanas de oportunidad de la vivienda."
+          },
+          "response": []
+        },
+        {
+          "name": "Recomendaciones de la vivienda",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/viviendas/:id_vivienda/recomendaciones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "viviendas",
+                ":id_vivienda",
+                "recomendaciones"
+              ],
+              "query": [
+                {
+                  "key": "fecha",
+                  "value": "{{fecha}}",
+                  "disabled": true,
+                  "description": "YYYY-MM-DD; por defecto hoy"
+                },
+                {
+                  "key": "estado",
+                  "value": "pendiente",
+                  "disabled": true,
+                  "description": "pendiente | aplicada | descartada"
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id_vivienda",
+                  "value": "{{idVivienda}}"
+                }
+              ]
+            },
+            "description": "HAR-34. Recomendaciones guardadas del día, con id_recomendacion y la decisión si la hay."
+          },
+          "response": []
+        },
+        {
+          "name": "Aceptar recomendación",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/viviendas/:id_vivienda/recomendaciones/:idRecomendacion/aceptar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "viviendas",
+                ":id_vivienda",
+                "recomendaciones",
+                ":idRecomendacion",
+                "aceptar"
+              ],
+              "variable": [
+                {
+                  "key": "id_vivienda",
+                  "value": "{{idVivienda}}"
+                },
+                {
+                  "key": "idRecomendacion",
+                  "value": "{{idRecomendacion}}"
+                }
+              ]
+            },
+            "description": "HAR-35. No requiere cuerpo."
+          },
+          "response": []
+        },
+        {
+          "name": "Rechazar recomendación",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/viviendas/:id_vivienda/recomendaciones/:idRecomendacion/rechazar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "viviendas",
+                ":id_vivienda",
+                "recomendaciones",
+                ":idRecomendacion",
+                "rechazar"
+              ],
+              "query": [
+                {
+                  "key": "motivo",
+                  "value": "No me conviene ese horario",
+                  "disabled": true,
+                  "description": "Opcional, máximo 255 caracteres"
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id_vivienda",
+                  "value": "{{idVivienda}}"
+                },
+                {
+                  "key": "idRecomendacion",
+                  "value": "{{idRecomendacion}}"
+                }
+              ]
+            },
+            "description": "HAR-35. motivo es opcional."
+          },
+          "response": []
+        },
+        {
+          "name": "Simular hora de recomendación",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/viviendas/:id_vivienda/recomendaciones/:idRecomendacion/simulacion?hora={{hora}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "viviendas",
+                ":id_vivienda",
+                "recomendaciones",
+                ":idRecomendacion",
+                "simulacion"
+              ],
+              "query": [
+                {
+                  "key": "hora",
+                  "value": "{{hora}}"
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id_vivienda",
+                  "value": "{{idVivienda}}"
+                },
+                {
+                  "key": "idRecomendacion",
+                  "value": "{{idRecomendacion}}"
+                }
+              ]
+            },
+            "description": "HAR-36. Costo y ahorro del uso a la hora elegida (HH:MM), con la tarifa y el confort de la vivienda. Llamar antes de ajustar para mostrar el costo y los avisos: CONFORT y SOLAPA_USO hacen valida=false; SIN_AHORRO solo avisa; calculada=false si faltan datos."
+          },
+          "response": []
+        },
+        {
+          "name": "Ajustar recomendación",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/viviendas/:id_vivienda/recomendaciones/:idRecomendacion/ajustar?hora={{hora}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "viviendas",
+                ":id_vivienda",
+                "recomendaciones",
+                ":idRecomendacion",
+                "ajustar"
+              ],
+              "query": [
+                {
+                  "key": "hora",
+                  "value": "{{hora}}"
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id_vivienda",
+                  "value": "{{idVivienda}}"
+                },
+                {
+                  "key": "idRecomendacion",
+                  "value": "{{idRecomendacion}}"
+                }
+              ]
+            },
+            "description": "HAR-36. Acepta la recomendación a la hora elegida (HH:MM). 422 con el motivo si la hora cae en un horario de confort o se cruza con otro uso del electrodoméstico. Guarda el ahorro simulado en valor_ajustado_ahorro."
+          },
+          "response": []
+        },
+        {
+          "name": "Aceptar recomendaciones en lote",
+          "request": {
+            "method": "POST",
+            "header": [
+              {
+                "key": "Content-Type",
+                "value": "application/json",
+                "type": "text"
+              }
+            ],
+            "url": {
+              "raw": "{{baseUrl}}/viviendas/:id_vivienda/recomendaciones/lote/aceptar",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "viviendas",
+                ":id_vivienda",
+                "recomendaciones",
+                "lote",
+                "aceptar"
+              ],
+              "variable": [
+                {
+                  "key": "id_vivienda",
+                  "value": "{{idVivienda}}"
+                }
+              ]
+            },
+            "body": {
+              "mode": "raw",
+              "raw": "[1, 2]",
+              "options": {
+                "raw": {
+                  "language": "json"
+                }
+              }
+            },
+            "description": "HAR-37. Cuerpo: arreglo JSON con 1 a 50 IDs. El resultado viene por cada recomendación."
+          },
+          "response": []
+        },
+        {
+          "name": "Historial de decisiones",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/viviendas/:id_vivienda/decisiones",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "viviendas",
+                ":id_vivienda",
+                "decisiones"
+              ],
+              "variable": [
+                {
+                  "key": "id_vivienda",
+                  "value": "{{idVivienda}}"
+                }
+              ]
+            },
+            "description": "HAR-41. Decisiones de la vivienda, de la más reciente a la más antigua, con valor_ajustado_ahorro y restricciones_aplicadas."
+          },
+          "response": []
+        },
+        {
+          "name": "Ahorro acumulado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/viviendas/:id_vivienda/ahorro",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "viviendas",
+                ":id_vivienda",
+                "ahorro"
+              ],
+              "query": [
+                {
+                  "key": "desde",
+                  "value": "{{desde}}",
+                  "disabled": true,
+                  "description": "YYYY-MM-DD; opcional"
+                },
+                {
+                  "key": "hasta",
+                  "value": "{{hasta}}",
+                  "disabled": true,
+                  "description": "YYYY-MM-DD; opcional, por defecto hoy"
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id_vivienda",
+                  "value": "{{idVivienda}}"
+                }
+              ]
+            },
+            "description": "HAR-18. Ahorro estimado por seguir las recomendaciones (aceptadas y ajustadas) frente a la hora habitual: ahorro_total_cop, kwh_desplazados, usos_optimizados, decisiones (aceptadas, ajustadas, rechazadas), por_mes y por_electro."
+          },
+          "response": []
+        }
+      ]
+    },
     {
       "name": "Oportunidades",
       "item": [
@@ -186,7 +525,8 @@
                   "value": "{{codRetail}}"
                 }
               ]
-            }
+            },
+            "description": "Recomendaciones guardadas del contrato."
           },
           "response": []
         },
@@ -307,7 +647,7 @@
                 }
               ]
             },
-            "description": "hora requerida en formato HH:MM."
+            "description": "HAR-36. Acepta la recomendación a la hora elegida (hora en HH:MM). Simula antes de guardar: 422 si la hora cae en un horario de confort o se cruza con otro uso del electrodoméstico. Si la simulación se pudo calcular, guarda el ahorro a esa hora en valor_ajustado_ahorro."
           },
           "response": []
         },
@@ -349,7 +689,7 @@
                 }
               ]
             },
-            "description": "hora requerida en formato HH:MM."
+            "description": "HAR-36. Costo y ahorro del uso a la hora elegida (hora en HH:MM), con la tarifa y el confort de la vivienda: costo_actual_cop, costo_sugerido_cop, costo_simulado_cop, ahorro_uso_cop, ahorro_mensual_cop y restricciones_aplicadas (CONFORT y SOLAPA_USO hacen valida=false; SIN_AHORRO solo avisa). calculada=false si faltan datos. 404 si la recomendación no es del contrato."
           },
           "response": []
         },
@@ -471,7 +811,53 @@
                   "value": "{{codRetail}}"
                 }
               ]
-            }
+            },
+            "description": "Historial de decisiones del contrato. Incluye valor_ajustado_ahorro y restricciones_aplicadas."
+          },
+          "response": []
+        },
+        {
+          "name": "Ahorro acumulado",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/decisiones/:no_contrato/:cod_comercializadora/ahorro",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "decisiones",
+                ":no_contrato",
+                ":cod_comercializadora",
+                "ahorro"
+              ],
+              "query": [
+                {
+                  "key": "desde",
+                  "value": "{{desde}}",
+                  "disabled": true,
+                  "description": "YYYY-MM-DD; opcional"
+                },
+                {
+                  "key": "hasta",
+                  "value": "{{hasta}}",
+                  "disabled": true,
+                  "description": "YYYY-MM-DD; opcional, por defecto hoy"
+                }
+              ],
+              "variable": [
+                {
+                  "key": "no_contrato",
+                  "value": "{{noContrato}}"
+                },
+                {
+                  "key": "cod_comercializadora",
+                  "value": "{{codRetail}}"
+                }
+              ]
+            },
+            "description": "HAR-18. Ahorro estimado por las recomendaciones aceptadas o ajustadas: ahorro_total_cop, kwh_desplazados, usos_optimizados, decisiones, por_mes y por_electro."
           },
           "response": []
         }
@@ -513,9 +899,55 @@
       "key": "hora",
       "value": "02:00",
       "type": "string"
+    },
+    {
+      "key": "serviceToken",
+      "value": "",
+      "type": "string",
+      "description": "HW_SERVICE_TOKEN del optimization-service"
+    },
+    {
+      "key": "userToken",
+      "value": "",
+      "type": "string",
+      "description": "JWT del usuario (Keycloak), sin el prefijo Bearer"
+    },
+    {
+      "key": "idVivienda",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "desde",
+      "value": "",
+      "type": "string",
+      "description": "YYYY-MM-DD; vacío = desde la primera decisión"
+    },
+    {
+      "key": "hasta",
+      "value": "",
+      "type": "string",
+      "description": "YYYY-MM-DD; vacío = hoy"
     }
   ],
   "auth": {
-    "type": "noauth"
+    "type": "apikey",
+    "apikey": [
+      {
+        "key": "key",
+        "value": "X-Service-Token",
+        "type": "string"
+      },
+      {
+        "key": "value",
+        "value": "{{serviceToken}}",
+        "type": "string"
+      },
+      {
+        "key": "in",
+        "value": "header",
+        "type": "string"
+      }
+    ]
   }
 }
