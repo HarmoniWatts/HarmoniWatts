@@ -21,38 +21,44 @@ PREFERENCIA = "PREFERENCIA"  # el balance ahorro/confort del usuario no deja mov
 # Balance ahorro/confort (preferenciaconfort.balance_ahorro_confort): 1 = máximo confort, 100 = máximo ahorro
 BALANCE_MIN, BALANCE_MAX, BALANCE_DEFECTO = 1, 100, 50
 DESPLAZAMIENTO_MIN_H = 2  # con máximo confort, el uso se mueve como mucho 2 h
-AHORRO_MIN_PCT_CONFORT = 25.0  # y solo si ese uso cuesta al menos 25 % menos
+APROVECHAMIENTO_MIN_PCT_CONFORT = 50.0  # y solo si aprovecha al menos la mitad de la diferencia de precio del día
 
 
 @dataclass(frozen=True)
 class Balance:
-    """Cuánto se puede alejar un uso de su hora habitual y cuánto debe ahorrar para proponerlo (HAR-40)."""
+    """Cuánto se puede alejar un uso de su hora habitual y cuánto debe ahorrar para proponerlo (HAR-40).
+
+    El ahorro mínimo es relativo a la diferencia entre la hora más cara y la más barata del día, no
+    al costo del uso: en tarifas reales esa diferencia puede ser de pocos pesos (p. ej. ~2 % en Cali)
+    y un mínimo en % del costo dejaba sin recomendaciones a casi cualquier balance.
+    """
 
     valor: int
     desplazamiento_max: int  # horas, 2–23
-    ahorro_min_pct: float  # % del costo del uso, 0–25
+    aprovechamiento_min_pct: float  # % de (precio máx − precio mín) × kWh del uso, 0–50
 
     @classmethod
     def de(cls, valor: int | None) -> "Balance":
-        """Interpola entre máximo confort (1: ±2 h y ≥ 25 %) y máximo ahorro (100: todo el día, cualquier ahorro)."""
+        """Interpola entre máximo confort (1: ±2 h y ≥ 50 %) y máximo ahorro (100: todo el día, cualquier ahorro)."""
         v = BALANCE_DEFECTO if valor is None else max(BALANCE_MIN, min(BALANCE_MAX, int(valor)))
         t = (v - BALANCE_MIN) / (BALANCE_MAX - BALANCE_MIN)
         return cls(
             valor=v,
             desplazamiento_max=round(DESPLAZAMIENTO_MIN_H + t * (23 - DESPLAZAMIENTO_MIN_H)),
-            ahorro_min_pct=round((1 - t) * AHORRO_MIN_PCT_CONFORT, 1),
+            aprovechamiento_min_pct=round((1 - t) * APROVECHAMIENTO_MIN_PCT_CONFORT, 1),
         )
 
-    def permite(self, inicio: int, actual: int, costo: float, costo_actual: float) -> bool:
+    def permite(self, inicio: int, actual: int, ahorro: float, ahorro_posible: float) -> bool:
+        """ahorro_posible: kWh del uso × (precio máximo − precio mínimo del día)."""
         if abs(inicio - actual) > self.desplazamiento_max:
             return False
-        return costo_actual > 0 and (costo_actual - costo) / costo_actual * 100 >= self.ahorro_min_pct - 1e-9
+        return ahorro > 1e-6 and ahorro >= ahorro_posible * self.aprovechamiento_min_pct / 100 - 1e-9
 
     def to_dict(self) -> dict:
         return {
             "valor": self.valor,
             "desplazamientoMaxHoras": self.desplazamiento_max,
-            "ahorroMinimoPct": self.ahorro_min_pct,
+            "aprovechamientoMinimoPct": self.aprovechamiento_min_pct,
         }
 
 
@@ -149,6 +155,7 @@ def calcular(
         return Resultado(motivo=USO_CONTINUO, costo_semana=costo_semana)
 
     demanda = demanda or [0.0] * 24
+    diferencia_dia = max(precios) - min(precios)
     ocupadas = {h for h, k in enumerate(semana) if k > 0}
     ventanas, frenado_por_confort, frenado_por_balance = [], False, False
     for actual, kwh in usos:
@@ -165,7 +172,9 @@ def calcular(
             if horas & bloqueadas:
                 frenado_por_confort |= costo < costo_actual - 1e-6
                 continue
-            if balance is not None and not balance.permite(inicio, actual, costo, costo_actual):
+            if balance is not None and not balance.permite(
+                inicio, actual, costo_actual - costo, sum(kwh) * diferencia_dia
+            ):
                 frenado_por_balance |= costo < costo_actual - 1e-6
                 continue
             # 1) menor costo, 2) menor demanda prevista del hogar, 3) lo más cerca de la hora habitual

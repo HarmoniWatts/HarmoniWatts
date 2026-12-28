@@ -492,13 +492,13 @@ CORS: el servicio acepta `GET` y `POST` con las cabeceras `Authorization` y `Con
 
 El motor de ventanas lo usa en cada uso de un electrodoméstico:
 
-| Balance | Desplazamiento máximo desde la hora habitual | Ahorro mínimo del uso |
+| Balance | Desplazamiento máximo desde la hora habitual | Aprovechamiento mínimo de la diferencia de precio del día |
 |---|---|---|
-| 1 (máximo confort) | 2 h | 25 % |
-| 50 (por defecto) | 12 h | 12,6 % |
+| 1 (máximo confort) | 2 h | 50 % |
+| 50 (por defecto) | 12 h | 25,3 % |
 | 100 (máximo ahorro) | todo el día (23 h) | cualquiera |
 
-Entre esos puntos se interpola de forma lineal. Si el balance impide mover un uso que sí tenía una hora más barata, el electrodoméstico aparece en `descartados` con el motivo `PREFERENCIA`. El ranking de §3.0 incluye el campo `balance` con los valores aplicados.
+Entre esos puntos se interpola de forma lineal. El aprovechamiento compara el ahorro del cambio con `kWh del uso × (precio máximo − precio mínimo del día)`. Es relativo a la tarifa a propósito: en Cali los precios del día varían ~2 % ($843–$861/kWh) y un mínimo en % del costo del uso dejaba sin recomendaciones a casi cualquier balance. Si el balance impide mover un uso que sí tenía una hora más barata, el electrodoméstico aparece en `descartados` con el motivo `PREFERENCIA`. El ranking de §3.0 incluye el campo `balance` con los valores aplicados.
 
 **`PUT` cuerpo**: `{ "balance": 75 }` (entero de 1 a 100; si no, `422`).
 
@@ -508,7 +508,7 @@ Entre esos puntos se interpola de forma lineal. Si el balance impide mover un us
 {
   "idVivienda": 14,
   "elegido": true,
-  "balance": { "valor": 75, "desplazamientoMaxHoras": 18, "ahorroMinimoPct": 6.3 },
+  "balance": { "valor": 75, "desplazamientoMaxHoras": 18, "aprovechamientoMinimoPct": 12.6 },
   "recalculado": true,
   "recomendaciones": 3
 }

@@ -44,7 +44,7 @@ class Recos:
 def test_sin_elegir_usa_50():
     out = PreferenciaService(Repo(), Ventanas(), Recos()).obtener(14)
     assert out == {"idVivienda": 14, "elegido": False,
-                   "balance": {"valor": 50, "desplazamientoMaxHoras": 12, "ahorroMinimoPct": 12.6}}
+                   "balance": {"valor": 50, "desplazamientoMaxHoras": 12, "aprovechamientoMinimoPct": 25.3}}
 
 
 @pytest.mark.asyncio

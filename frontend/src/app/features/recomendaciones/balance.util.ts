@@ -2,7 +2,8 @@
 export interface Balance {
   valor: number;
   desplazamientoMaxHoras: number;
-  ahorroMinimoPct: number;
+  /** % mínimo de la diferencia de precio del día (hora más cara − más barata) que debe aprovechar el cambio. */
+  aprovechamientoMinimoPct: number;
 }
 
 export interface PreferenciaBalance {
@@ -21,7 +22,7 @@ export function efectoBalance(valor: number): Balance {
   return {
     valor: v,
     desplazamientoMaxHoras: Math.round(2 + t * 21),
-    ahorroMinimoPct: Math.round((1 - t) * 25 * 10) / 10,
+    aprovechamientoMinimoPct: Math.round((1 - t) * 50 * 10) / 10,
   };
 }
 
@@ -37,6 +38,9 @@ export function etiquetaBalance(valor: number): string {
 /** Qué cambia en las recomendaciones con ese balance. */
 export function textoBalance(b: Balance): string {
   const horas = b.desplazamientoMaxHoras >= 23 ? 'a cualquier hora del día' : `hasta ${b.desplazamientoMaxHoras} horas antes o después de tu hora habitual`;
-  const ahorro = b.ahorroMinimoPct > 0 ? `solo si cada uso te cuesta al menos ${String(b.ahorroMinimoPct).replace('.', ',')} % menos` : 'con cualquier ahorro';
+  const ahorro =
+    b.aprovechamientoMinimoPct > 0
+      ? `solo si el cambio aprovecha al menos el ${String(Math.round(b.aprovechamientoMinimoPct))} % de la diferencia de precio del día`
+      : 'con cualquier ahorro';
   return `Te propondremos mover tus electrodomésticos ${horas}, ${ahorro}.`;
 }

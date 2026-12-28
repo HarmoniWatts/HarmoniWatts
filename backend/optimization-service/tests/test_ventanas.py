@@ -116,10 +116,10 @@ def test_periodos_criticos_agrupa_franjas_separadas_y_omite_tarifa_plana():
 # HAR-40: balance ahorro/confort
 # ---------------------------------------------------------------------------
 def test_balance_interpola_entre_confort_y_ahorro():
-    assert (m.Balance.de(1).desplazamiento_max, m.Balance.de(1).ahorro_min_pct) == (2, 25.0)
-    assert (m.Balance.de(100).desplazamiento_max, m.Balance.de(100).ahorro_min_pct) == (23, 0.0)
+    assert (m.Balance.de(1).desplazamiento_max, m.Balance.de(1).aprovechamiento_min_pct) == (2, 50.0)
+    assert (m.Balance.de(100).desplazamiento_max, m.Balance.de(100).aprovechamiento_min_pct) == (23, 0.0)
     por_defecto = m.Balance.de(None)
-    assert por_defecto.valor == 50 and por_defecto.desplazamiento_max == 12 and por_defecto.ahorro_min_pct == 12.6
+    assert por_defecto.valor == 50 and por_defecto.desplazamiento_max == 12 and por_defecto.aprovechamiento_min_pct == 25.3
     assert m.Balance.de(0).valor == 1 and m.Balance.de(500).valor == 100
 
 
@@ -133,13 +133,23 @@ def test_con_maximo_confort_el_uso_se_mueve_poco():
 
 
 def test_con_maximo_confort_un_ahorro_pequeno_no_se_propone():
-    """La hora siguiente cuesta solo 10 % menos: con confort (≥ 25 %) no se mueve y el motivo es la preferencia."""
+    """Cerca solo hay 100 de los 600 posibles (17 %): con confort (≥ 50 %) no se mueve y el motivo es la preferencia."""
     precios = [1000.0] * 24
     precios[20] = 900.0
+    precios[3] = 400.0  # la hora más barata del día está lejos
     r = m.calcular(perfil((0, 19, 1)), precios, set(), balance=m.Balance.de(1))
     assert r.ventanas == [] and r.motivo == m.PREFERENCIA
     [v] = m.calcular(perfil((0, 19, 1)), precios, set(), balance=m.Balance.de(100)).ventanas
-    assert v.sugerida % 24 == 20
+    assert v.sugerida % 24 == 3
+
+
+def test_tarifa_casi_plana_tambien_tiene_recomendaciones_con_el_balance_por_defecto():
+    """Tarifa real de Cali: 843–861 COP/kWh. Pasar de punta a valle aprovecha casi toda la diferencia del día."""
+    precios = [843.0] * 24
+    for h in range(18, 22):
+        precios[h] = 861.0
+    [v] = m.calcular(perfil((0, 19, 1)), precios, set(), balance=m.Balance.de(None)).ventanas
+    assert v.ahorro == 18
 
 
 def test_sin_balance_se_comporta_como_antes():
