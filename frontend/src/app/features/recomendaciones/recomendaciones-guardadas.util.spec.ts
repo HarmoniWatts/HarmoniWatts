@@ -1,10 +1,12 @@
 import { describe, expect, it } from 'vitest';
 import type { RecomendacionGuardada } from './recomendaciones-guardadas.util';
 import {
+  accion,
   conDecision,
   detalleError,
   etiquetaEstado,
   HORAS_DIA,
+  hoyColombia,
   mensajeLote,
   motivoRechazo,
   ordenar,
@@ -128,5 +130,25 @@ describe('aceptar en lote (HAR-37)', () => {
       .toBe('2 recomendaciones aceptadas de una vez.');
     expect(mensajeLote([{ id_recomendacion: 1, success: true }, { id_recomendacion: 2, success: false }]))
       .toBe('1 recomendación aceptada; 1 no se pudieron aceptar.');
+  });
+});
+
+describe('recomendaciones accionables (HAR-34)', () => {
+  it('dice qué encender, cuándo, cuánto tiempo y cuánto se ahorra', () => {
+    const a = accion(reco(1, { nombre_electro: 'Lavadora', hora_inicio_sugerida: '23:00', hora_fin_sugerida: '01:00' }), '2026-12-27');
+    expect(a.titulo).toBe('Lavadora: programa su uso para hoy a las 23:00');
+    expect(a.detalle).toBe('Funciona 2 horas, hasta las 01:00, en lugar de tu hora habitual (19:00)');
+    expect(a.porque).toMatch(/^Ahorras \$\s?121 en este uso · \$\s?466 al mes si lo haces siempre así$/);
+  });
+
+  it('nombra el día cuando no es hoy', () => {
+    const r = reco(1, { inicio: '2026-12-28T06:00:00-05:00', hora_inicio_sugerida: '06:00', hora_fin_sugerida: '07:00' });
+    expect(accion(r, '2026-12-27').titulo).toBe('Lavadora: programa su uso para mañana a las 06:00');
+    expect(accion(r, '2026-12-27').detalle).toContain('1 hora');
+    expect(accion({ ...r, inicio: '2026-12-31T06:00:00-05:00' }, '2026-12-27').titulo).toContain('el jueves');
+  });
+
+  it('calcula hoy en la zona de Colombia', () => {
+    expect(hoyColombia(new Date('2026-12-28T03:00:00Z'))).toBe('2026-12-27');
   });
 });

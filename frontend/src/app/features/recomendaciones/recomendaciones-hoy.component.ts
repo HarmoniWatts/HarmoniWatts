@@ -4,6 +4,7 @@ import { Subscription } from 'rxjs';
 import { RecomendacionesService } from './recomendaciones.service';
 import type { RecomendacionGuardada, SimulacionAjuste } from './recomendaciones-guardadas.util';
 import {
+  accion,
   conDecision,
   detalleError,
   etiquetaEstado,
@@ -63,6 +64,7 @@ export class RecomendacionesHoyComponent {
   readonly motivos = MOTIVOS_RECHAZO;
   readonly cop = cop;
   readonly etiquetaEstado = etiquetaEstado;
+  readonly accion = accion;
 
   private sub: Subscription | null = null;
 
