@@ -1,4 +1,5 @@
 /** Recomendaciones guardadas del día de una vivienda (optimization-service, HAR-35). */
+import { cop, etiquetaCuando } from './oportunidades.util';
 
 export type EstadoRecomendacion = 'pendiente' | 'aplicada' | 'descartada';
 export type TipoDecision = 'aceptar' | 'rechazar' | 'ajustar';
@@ -29,6 +30,39 @@ export interface RecomendacionGuardada {
   ahorro_mensual_cop: number | null;
   ahorro_pct: number | null;
   decision: DecisionRecomendacion | null;
+}
+
+/** Fecha de hoy en Colombia, 'YYYY-MM-DD'. */
+export function hoyColombia(ahora: Date = new Date()): string {
+  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Bogota' }).format(ahora);
+}
+
+/** Qué hacer, cuándo y por qué, en frases cortas (HAR-34). */
+export interface AccionRecomendada {
+  /** 'Lavadora: programa su uso para hoy a las 23:00' */
+  titulo: string;
+  /** 'Funciona 1 hora, hasta las 00:00, en lugar de tu hora habitual (19:00)' */
+  detalle: string;
+  /** 'Ahorras $120 en este uso · $466 al mes si lo haces siempre así' */
+  porque: string;
+}
+
+function horas(desde: string, hasta: string): number {
+  const m = (h: string) => Number(h.slice(0, 2)) * 60 + Number(h.slice(3, 5));
+  return Math.round((((m(hasta) - m(desde)) % 1440) + 1440) % 1440 / 60) || 24;
+}
+
+export function accion(r: RecomendacionGuardada, hoy: string = hoyColombia()): AccionRecomendada {
+  const nombre = (r.nombre_electro ?? 'Electrodoméstico').trim();
+  const cuando = etiquetaCuando(r.inicio, `${hoy}T00:00:00`);
+  const dia = cuando === 'Hoy' || cuando === 'Mañana' ? cuando.toLowerCase() : cuando.replace(/^El /, 'el ');
+  const dur = horas(r.hora_inicio_sugerida, r.hora_fin_sugerida);
+  const detalle =
+    `Funciona ${dur === 1 ? '1 hora' : `${dur} horas`}, hasta las ${r.hora_fin_sugerida}` +
+    (r.hora_actual ? `, en lugar de tu hora habitual (${r.hora_actual})` : '');
+  const partes = [`Ahorras ${cop(r.ahorro_estimado_eur)} en este uso`];
+  if (r.ahorro_mensual_cop) partes.push(`${cop(r.ahorro_mensual_cop)} al mes si lo haces siempre así`);
+  return { titulo: `${nombre}: programa su uso para ${dia} a las ${r.hora_inicio_sugerida}`, detalle, porque: partes.join(' · ') };
 }
 
 /** Motivos frecuentes de rechazo; el usuario también puede escribir el suyo. */

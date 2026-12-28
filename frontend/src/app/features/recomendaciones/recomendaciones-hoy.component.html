@@ -3,7 +3,9 @@
     <h2 id="rh-titulo" class="rh-title">Recomendaciones de hoy</h2>
     <button type="button" class="rh-link" (click)="cargar()" [disabled]="loading()">Actualizar</button>
   </div>
-  <p class="rh-sub">Tú decides: acepta las que te sirvan y rechaza las que no. Solo las aceptadas suman a tu ahorro.</p>
+  <p class="rh-sub">
+    Qué encender, a qué hora y cuánto ahorras. Tú decides: acepta las que te sirvan, cambia la hora o rechaza las que no.
+  </p>
 
   @if (error()) {
     <p class="rh-msg rh-msg--error" role="alert">{{ error() }}</p>
@@ -37,20 +39,11 @@
               (change)="marcar(r.id_recomendacion, $any($event.target).checked)"
             />
           }
+          @let a = accion(r);
           <div class="rh-cuerpo">
-            <h3>{{ r.nombre_electro ?? 'Electrodoméstico' }}</h3>
-            <p class="rh-accion">
-              Úsalo de {{ r.hora_inicio_sugerida }} a {{ r.hora_fin_sugerida }}
-              @if (r.hora_actual) {
-                <span class="rh-muted">en vez de las {{ r.hora_actual }}</span>
-              }
-            </p>
-            <p class="rh-ahorro">
-              Ahorras {{ cop(r.ahorro_estimado_eur) }} en este uso
-              @if (r.ahorro_mensual_cop) {
-                · {{ cop(r.ahorro_mensual_cop) }} al mes
-              }
-            </p>
+            <h3 class="rh-accion">{{ a.titulo }}</h3>
+            <p class="rh-muted">{{ a.detalle }}</p>
+            <p class="rh-ahorro">{{ a.porque }}</p>
             @if (r.decision?.motivo_rechazo) {
               <p class="rh-muted">Motivo: {{ r.decision?.motivo_rechazo }}</p>
             }

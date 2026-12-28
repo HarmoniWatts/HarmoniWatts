@@ -60,13 +60,11 @@
   color: var(--color-text-strong);
   overflow-wrap: anywhere;
 }
-.rh-accion {
-  margin: 0.25rem 0 0;
-  font-weight: 600;
+.rh-cuerpo .rh-accion {
+  margin: 0 0 0.2rem;
+  font-size: 1rem;
+  font-weight: 700;
   color: var(--color-accent);
-}
-.rh-accion .rh-muted {
-  font-weight: 400;
 }
 .rh-ahorro {
   margin: 0.2rem 0 0;
