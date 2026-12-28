@@ -4,6 +4,9 @@ server:
 spring:
   application:
     name: harmoniwatts-vivienda-api
+  autoconfigure:
+    # RabbitMQ lo maneja EventosPublisher: así no entra en /actuator/health ni conecta sin RABBITMQ_URL
+    exclude: org.springframework.boot.autoconfigure.amqp.RabbitAutoConfiguration
   datasource:
     url: ${SPRING_DATASOURCE_URL:jdbc:postgresql://localhost:5432/harmoniwatts}
     username: ${SPRING_DATASOURCE_USERNAME:keycloak_user}
@@ -24,6 +27,11 @@ harmoniwatts:
   internal:
     # Token compartido de /api/v1/internal/** (cabecera X-Service-Token). Vacío = rechaza todo.
     service-token: ${HW_SERVICE_TOKEN:}
+  events:
+    # amqp://usuario:clave@host:5672/vhost. Vacío = no se publican eventos (preferencias.actualizadas)
+    rabbitmq-url: ${RABBITMQ_URL:}
+    # Exchange topic compartido con optimization-service (RABBITMQ_EXCHANGE)
+    exchange: ${RABBITMQ_EXCHANGE:harmoniwatts}
 
 management:
   endpoints:

@@ -1,6 +1,8 @@
 package com.harmoniwatts.api.service;
 
 import com.harmoniwatts.api.domain.BloqueConfort;
+import com.harmoniwatts.api.domain.Vivienda;
+import com.harmoniwatts.api.events.PreferenciasActualizadas;
 import com.harmoniwatts.api.repo.BloqueConfortRepository;
 import com.harmoniwatts.api.repo.ViviendaRepository;
 import com.harmoniwatts.api.web.dto.ConfortDtos.BloqueDto;
@@ -13,6 +15,7 @@ import java.util.ArrayList;
 import java.util.LinkedHashMap;
 import java.util.List;
 import java.util.Map;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
@@ -27,10 +30,15 @@ public class ConfortService {
 
   private final BloqueConfortRepository bloques;
   private final ViviendaRepository viviendas;
+  private final ApplicationEventPublisher eventos;
 
-  public ConfortService(BloqueConfortRepository bloques, ViviendaRepository viviendas) {
+  public ConfortService(
+      BloqueConfortRepository bloques,
+      ViviendaRepository viviendas,
+      ApplicationEventPublisher eventos) {
     this.bloques = bloques;
     this.viviendas = viviendas;
+    this.eventos = eventos;
   }
 
   @Transactional(readOnly = true)
@@ -55,10 +63,13 @@ public class ConfortService {
         .toList();
   }
 
-  /** Guarda todo o nada: si dos bloques se cruzan no cambia lo que ya estaba guardado. */
+  /**
+   * Guarda todo o nada: si dos bloques se cruzan no cambia lo que ya estaba guardado. Publica
+   * preferencias.actualizadas para que optimization-service recalcule las ventanas.
+   */
   @Transactional
   public ConfortResponse replace(String keycloakSub, long idVivienda, ConfortRequest req) {
-    exigirVivienda(keycloakSub, idVivienda);
+    Vivienda vivienda = exigirVivienda(keycloakSub, idVivienda);
     List<BloqueConfort> nuevos = new ArrayList<>();
     for (BloqueDto b : req.bloques()) {
       if (b.horaInicio().equals(b.horaFin()) && !b.horaInicio().equals(LocalTime.MIDNIGHT)) {
@@ -76,11 +87,12 @@ public class ConfortService {
     validarCruces(nuevos);
     bloques.deleteAllInBatch(bloques.findByIdViviendaOrderByHoraInicioAscDiaSemanaAsc(idVivienda));
     bloques.saveAll(nuevos);
+    eventos.publishEvent(PreferenciasActualizadas.confort(vivienda));
     return respuesta(bloques.findByIdViviendaOrderByHoraInicioAscDiaSemanaAsc(idVivienda));
   }
 
-  private void exigirVivienda(String keycloakSub, long idVivienda) {
-    viviendas
+  private Vivienda exigirVivienda(String keycloakSub, long idVivienda) {
+    return viviendas
         .findByIdAndKeycloakUserId(idVivienda, keycloakSub)
         .orElseThrow(() -> new ResponseStatusException(HttpStatus.NOT_FOUND));
   }

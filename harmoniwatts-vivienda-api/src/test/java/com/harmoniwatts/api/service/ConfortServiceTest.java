@@ -11,6 +11,7 @@ import static org.mockito.Mockito.when;
 import com.harmoniwatts.api.domain.BloqueConfort;
 import com.harmoniwatts.api.domain.BloqueConfort.Tipo;
 import com.harmoniwatts.api.domain.Vivienda;
+import com.harmoniwatts.api.events.PreferenciasActualizadas;
 import com.harmoniwatts.api.repo.BloqueConfortRepository;
 import com.harmoniwatts.api.repo.ViviendaRepository;
 import com.harmoniwatts.api.web.dto.ConfortDtos.BloqueDto;
@@ -24,6 +25,7 @@ import org.junit.jupiter.api.extension.ExtendWith;
 import org.mockito.InjectMocks;
 import org.mockito.Mock;
 import org.mockito.junit.jupiter.MockitoExtension;
+import org.springframework.context.ApplicationEventPublisher;
 import org.springframework.http.HttpStatus;
 import org.springframework.web.server.ResponseStatusException;
 
@@ -35,6 +37,7 @@ class ConfortServiceTest {
 
   @Mock private BloqueConfortRepository bloques;
   @Mock private ViviendaRepository viviendas;
+  @Mock private ApplicationEventPublisher eventos;
   @InjectMocks private ConfortService service;
 
   @BeforeEach
@@ -55,6 +58,7 @@ class ConfortServiceTest {
             e -> assertThat(e.getStatusCode()).isEqualTo(status));
     verify(bloques, never()).saveAll(any());
     verify(bloques, never()).deleteAllInBatch(any());
+    verify(eventos, never()).publishEvent(any(Object.class));
   }
 
   @Test
@@ -89,6 +93,7 @@ class ConfortServiceTest {
                 bloque(Tipo.NO_INTERRUPCION, List.of(1, 2, 3, 4, 5, 6, 7), "22:00", "06:00"),
                 bloque(Tipo.FUERA_CASA, LABORABLES, "06:00", "17:00"))));
     verify(bloques).saveAll(any());
+    verify(eventos).publishEvent(any(PreferenciasActualizadas.class));
   }
 
   @Test
