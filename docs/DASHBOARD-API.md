@@ -2,6 +2,8 @@
 
 Documento de referencia para proponer e implementar la API que alimenta la **pantalla de dashboard** (KPIs del día, gráfico consumo vs predicción, franjas horarias, recomendaciones IA y top de electrodomésticos). Complementa la visión de [ARQUITECTURA-MAESTRA.md](ARQUITECTURA-MAESTRA.md).
 
+Lo implementa `insights-service` (puerto `7001`). Swagger está en `/api-docs` y la colección de Postman en [`backend/insights-service/postman/HarmoniWatts insights-service.postman_collection.json`](../backend/insights-service/postman/HarmoniWatts%20insights-service.postman_collection.json): envía `Authorization: Bearer {{userToken}}` en todas las peticiones y usa las variables `baseUrl`, `userToken`, `noContrato`, `codComercializadora`, `idVivienda`, `idRecomendacion`, `idZona`, `codMercado`, `estrato`, `date` y `at`. Los parámetros opcionales vienen desactivados en la pestaña *Params*.
+
 ---
 
 ## 1. Por qué varios endpoints (alineación con SOLID)
@@ -24,7 +26,8 @@ La UI puede seguir llamando los cuatro recursos **en paralelo** al cargar el das
 | **Prefijo** | `/api/v1` (versionado explícito; cambios incompatibles → `/api/v2`). |
 | **Formato** | JSON; `Content-Type: application/json`. |
 | **Autenticación** | `Authorization: Bearer <access_token>` (p. ej. emitido por Keycloak). |
-| **Ámbito vivienda** | Si el usuario tiene varias viviendas: `householdId` como query param **o** ruta `/api/v1/households/{householdId}/dashboard/...` (elegir una y documentarla igual en los cuatro recursos). |
+| **Contrato** | El consumo se identifica por `noContrato` y `codComercializadora` (query, obligatorios en los recursos de consumo). Sin ellos: `400` con `code: MISSING_CONTRACT`. |
+| **Ámbito vivienda** | Query `idVivienda` junto con el header `Authorization`. Activa los datos del usuario: ahorro real de las recomendaciones (3.1), horarios de confort y recomendaciones guardadas (3.3) y el registro de aceptar o rechazar. Sin `idVivienda` o sin token, cada recurso responde con su comportamiento sin vivienda. |
 | **Fecha de negocio** | Query `date` con formato **`YYYY-MM-DD`** en la zona horaria de la vivienda/usuario. Si se omite, el backend interpreta **“hoy”** según esa TZ. |
 | **Unidades** | Energía en **kWh** (número decimal). Dinero en **COP** (entero salvo que se acuerde `string` para grandes montos). |
 | **Errores** | Cuerpo JSON común recomendado: `{ "code": "...", "message": "...", "details": {} }`. Códigos HTTP: `400` validación, `401` no autenticado, `403` sin acceso al recurso/vivienda, `404` recurso no encontrado, `422` fecha u operación no aplicable, `503` dependencia no disponible (p. ej. predictor). |
@@ -43,8 +46,11 @@ Entrega los indicadores de la franja superior del dashboard y la **próxima vent
 
 | Parámetro | Obligatorio | Descripción |
 |-----------|-------------|-------------|
+| `noContrato` | Sí | Número de contrato de la vivienda con la comercializadora. |
+| `codComercializadora` | Sí | Código de la comercializadora (p. ej. `ENERTOTAL`). |
 | `date` | No | Día a consultar (`YYYY-MM-DD`). Default: hoy (TZ vivienda). |
-| `householdId` | Condicional | Obligatorio si el modelo multi-vivienda no va en la ruta. |
+| `timezone` | No | Default `America/Bogota`. |
+| `idVivienda` | No | Con el header `Authorization`, el ahorro sale de las recomendaciones seguidas (HAR-18). |
 
 **Respuesta `200 OK`**
 
@@ -61,6 +67,7 @@ Entrega los indicadores de la franja superior del dashboard y la **próxima vent
     "energyPriceCopPerKwh": 280
   },
   "savingsAccumulatedCop": 18900,
+  "savingsSource": "recomendaciones",
   "savingsPeriod": {
     "label": "Este mes",
     "from": "2026-03-01",
@@ -81,6 +88,10 @@ Entrega los indicadores de la franja superior del dashboard y la **próxima vent
 - `consumptionVsYesterdayPercent`: negativo = menos consumo que ayer (coherente con flecha “a la baja” en UI).
 - `displayHint` es **texto ya formateado** opcional; el front puede ignorarlo y calcular desde `startsAt` si prefiere.
 - `currentTariffSlot` refleja la franja vigente en el instante de la petición (o en el `date` si el negocio fija corte por día).
+- `savingsAccumulatedCop` es el ahorro del periodo `savingsPeriod` ("Este mes"). `savingsSource` dice de dónde sale:
+  - `recomendaciones`: con `idVivienda` y token, es `ahorro_total_cop` (redondeado) de `GET /api/v1/optimization/viviendas/{idVivienda}/ahorro?desde=&hasta=`, es decir, el ahorro estimado de las recomendaciones aceptadas o ajustadas frente a la hora habitual (ver [OPTIMIZATION-SERVICE-API.md](OPTIMIZATION-SERVICE-API.md) §7.3).
+  - `estimacion_tarifa`: sin `idVivienda`, sin token o si optimization-service falla, la estimación anterior por tarifa.
+- `400` (`MISSING_CONTRACT`) si falta el contrato.
 
 ---
 
@@ -150,8 +161,11 @@ Entrega las series horarias del día y metadatos para pintar franjas de fondo y 
 | Parámetro | Obligatorio | Descripción |
 |-----------|-------------|-------------|
 | `date` | No | Día de contexto (`YYYY-MM-DD`). |
-| `limit` | No | Máximo de ítems (default recomendado: `3`, máximo acordado: p. ej. `10`). |
-| `householdId` | Condicional | Igual que en 3.1. |
+| `limit` | No | Máximo de ítems (default `3`, máximo `10`). |
+| `noContrato`, `codComercializadora` | Sí | Igual que en 3.1. |
+| `idZona`, `codMercado`, `estrato` | No | Ubicación tarifaria de la vivienda. |
+| `idVivienda` | No | Con el token: recomendaciones guardadas de la vivienda (id numérico) sin las que caen en horarios de confort. |
+| `at` | No | Hora simulada `YYYY-MM-DDTHH:mm` (pruebas). |
 
 **Respuesta `200 OK`**
 
@@ -177,8 +191,10 @@ Entrega las series horarias del día y metadatos para pintar franjas de fondo y 
 
 | Método | Ruta | Descripción |
 |--------|------|-------------|
-| `POST` | `/api/v1/recommendations/{id}/apply` | Registrar aceptación / orquestar acción. |
-| `POST` | `/api/v1/recommendations/{id}/dismiss` | Descartar sin aplicar. |
+| `POST` | `/api/v1/recommendations/{id}/apply?idVivienda=` | Acepta la recomendación. |
+| `POST` | `/api/v1/recommendations/{id}/dismiss?idVivienda=&motivo=` | La rechaza; `motivo` es opcional (máx. 255). |
+
+Con `id` numérico (recomendación guardada) la decisión se registra en optimization-service (`POST /api/v1/optimization/viviendas/{idVivienda}/recomendaciones/{id}/aceptar|rechazar`) con el token del usuario; exige `idVivienda` y `Authorization` (si faltan: `400` `MISSING_VIVIENDA`). Con `id` de texto (consejo general) se confirma sin persistir. Respuesta `200`: `{ "ok": true, "id": "15", "action": "apply", "persisted": true }`. Los `401`, `404` y `422` de optimization-service se reenvían; cualquier otro fallo responde `502`.
 
 Así el **listado** sigue siendo de solo lectura y las transiciones de estado tienen recursos propios (S de SOLID).
 
@@ -193,8 +209,8 @@ Así el **listado** sigue siendo de solo lectura y las transiciones de estado ti
 | Parámetro | Obligatorio | Descripción |
 |-----------|-------------|-------------|
 | `date` | No | Día de agregación (`YYYY-MM-DD`) o periodo si el negocio lo extiende. |
-| `limit` | No | Default recomendado: `5`. |
-| `householdId` | Condicional | Igual que en 3.1. |
+| `limit` | No | Default `5`, máximo `10`. |
+| `noContrato`, `codComercializadora` | Sí | Igual que en 3.1. |
 
 **Respuesta `200 OK`**
 
@@ -232,19 +248,23 @@ Así el **listado** sigue siendo de solo lectura y las transiciones de estado ti
 
 | Método | Ruta | Responsabilidad |
 |--------|------|-----------------|
-| `GET` | `/api/v1/insights/summary` | KPIs del día + próxima franja cara. |
-| `GET` | `/api/v1/insights/consumption-chart` | Series horarias + franjas para el gráfico. |
+| `GET` | `/api/v1/dashboard/summary` | KPIs del día + próxima franja cara + ahorro del mes (`idVivienda` opcional). |
+| `GET` | `/api/v1/dashboard/consumption-chart` | Series horarias + franjas para el gráfico. |
+| `GET` | `/api/v1/dashboard/prediction` | Predicción vs real y próximos días (HAR-25). |
+| `GET` | `/api/v1/dashboard/alerts` | Alertas de franja cara y de consumo alto (HAR-21; `idVivienda` opcional). |
+| `GET` | `/api/v1/dashboard/recommendations` | Lista corta de recomendaciones (`idVivienda` opcional). |
+| `GET` | `/api/v1/dashboard/appliances/top` | Top N aparatos por participación. |
+| `POST` | `/api/v1/recommendations/{id}/apply` · `dismiss` | Aceptar o rechazar (`idVivienda` + token). |
 | `GET` | `/api/v1/optimization/recomendaciones/{no_contrato}/{cod_retail}` | Recomendaciones del contrato (optimization-service, ver [OPTIMIZATION-SERVICE-API.md](OPTIMIZATION-SERVICE-API.md)). |
-| `GET` | `/api/v1/user/appliances/top` | Top N aparatos por consumo / participación. |
 
 ---
 
 ## 5. Próximos pasos sugeridos
 
-1. Fijar **multi-vivienda**: query vs path y nombre del parámetro (`householdId` vs `homeId`).
+1. ~~Fijar **multi-vivienda**~~: resuelto con el query `idVivienda` + token (ver §2).
 2. Publicar **OpenAPI 3** (YAML) en el repo del API Java 21 con los mismos esquemas y enums (`VALLE`, `MEDIA`, `PUNTA`, …).
 3. Definir **caché** (ETag / `Cache-Control`) por recurso: el gráfico y el top pueden cachearse unos minutos; el summary menos si incluye “ahora”.
 
 ---
 
-*Última actualización: documento inicial para propuesta de contrato (dashboard, opción B).*
+*Última actualización: `idVivienda`, ahorro real del resumen (`savingsSource`, HAR-18), acciones sobre recomendaciones y colección de Postman.*

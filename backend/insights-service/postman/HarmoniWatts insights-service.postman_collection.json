@@ -1,0 +1,472 @@
+{
+  "info": {
+    "_postman_id": "d76eada3-d054-4ba5-8bca-7307a81802d6",
+    "name": "HarmoniWatts - Insights Service",
+    "description": "Colección para probar los endpoints del insights-service (agregador del dashboard).\n\n- Todas las peticiones envían Authorization: Bearer {{userToken}} (JWT de Keycloak), definido en la colección. insights-service lo reenvía a vivienda-api y optimization-service.\n- idVivienda (con el token) activa los datos del usuario: ahorro real de las recomendaciones en el resumen (HAR-18), horarios de confort en alertas y recomendaciones (HAR-4), recomendaciones guardadas (HAR-29) y el registro de aceptar o rechazar (HAR-35). Sin idVivienda o sin token, cada endpoint responde con su comportamiento anterior (salvo apply y dismiss con id numérico, que responden 400).\n\nConfigure las variables de colección: baseUrl, userToken, noContrato, codComercializadora, idVivienda, idRecomendacion, idZona, codMercado, estrato, date y at.",
+    "schema": "https://schema.getpostman.com/json/collection/v2.1.0/collection.json"
+  },
+  "item": [
+    {
+      "name": "Dashboard",
+      "item": [
+        {
+          "name": "Resumen del día (KPIs)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/dashboard/summary?noContrato={{noContrato}}&codComercializadora={{codComercializadora}}&idVivienda={{idVivienda}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "dashboard",
+                "summary"
+              ],
+              "query": [
+                {
+                  "key": "noContrato",
+                  "value": "{{noContrato}}"
+                },
+                {
+                  "key": "codComercializadora",
+                  "value": "{{codComercializadora}}"
+                },
+                {
+                  "key": "idVivienda",
+                  "value": "{{idVivienda}}",
+                  "description": "Vivienda del usuario. Solo se usa junto con el header Authorization."
+                },
+                {
+                  "key": "date",
+                  "value": "{{date}}",
+                  "disabled": true,
+                  "description": "YYYY-MM-DD; por defecto hoy"
+                },
+                {
+                  "key": "timezone",
+                  "value": "America/Bogota",
+                  "disabled": true,
+                  "description": "Por defecto America/Bogota"
+                }
+              ]
+            },
+            "description": "KPIs del día y próxima franja de alta tarifa. Con idVivienda y el token, savingsAccumulatedCop es el ahorro de las recomendaciones aceptadas o ajustadas en savingsPeriod (HAR-18) y savingsSource = recomendaciones. Sin idVivienda, o si optimization-service falla, queda la estimación por tarifa (savingsSource = estimacion_tarifa). 400 MISSING_CONTRACT sin contrato."
+          },
+          "response": []
+        },
+        {
+          "name": "Gráfico consumo vs predicción",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/dashboard/consumption-chart?noContrato={{noContrato}}&codComercializadora={{codComercializadora}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "dashboard",
+                "consumption-chart"
+              ],
+              "query": [
+                {
+                  "key": "noContrato",
+                  "value": "{{noContrato}}"
+                },
+                {
+                  "key": "codComercializadora",
+                  "value": "{{codComercializadora}}"
+                },
+                {
+                  "key": "date",
+                  "value": "{{date}}",
+                  "disabled": true,
+                  "description": "YYYY-MM-DD; por defecto hoy"
+                },
+                {
+                  "key": "timezone",
+                  "value": "America/Bogota",
+                  "disabled": true,
+                  "description": "Por defecto America/Bogota"
+                }
+              ]
+            },
+            "description": "Series horarias del día (real y predicho) y franjas tarifarias."
+          },
+          "response": []
+        },
+        {
+          "name": "Predicción (HAR-25)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/dashboard/prediction?noContrato={{noContrato}}&codComercializadora={{codComercializadora}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "dashboard",
+                "prediction"
+              ],
+              "query": [
+                {
+                  "key": "noContrato",
+                  "value": "{{noContrato}}"
+                },
+                {
+                  "key": "codComercializadora",
+                  "value": "{{codComercializadora}}"
+                },
+                {
+                  "key": "diasPasados",
+                  "value": "7",
+                  "disabled": true,
+                  "description": "0 a 7; por defecto 7"
+                },
+                {
+                  "key": "diasFuturos",
+                  "value": "7",
+                  "disabled": true,
+                  "description": "1 a 7; por defecto 7"
+                }
+              ]
+            },
+            "description": "Predicción vs consumo real de los últimos días y pronóstico de los próximos. 503 si prediction-service no responde."
+          },
+          "response": []
+        },
+        {
+          "name": "Alertas (HAR-21)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/dashboard/alerts?noContrato={{noContrato}}&codComercializadora={{codComercializadora}}&idVivienda={{idVivienda}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "dashboard",
+                "alerts"
+              ],
+              "query": [
+                {
+                  "key": "noContrato",
+                  "value": "{{noContrato}}"
+                },
+                {
+                  "key": "codComercializadora",
+                  "value": "{{codComercializadora}}"
+                },
+                {
+                  "key": "idZona",
+                  "value": "{{idZona}}",
+                  "disabled": true,
+                  "description": "Zona tarifaria de la vivienda"
+                },
+                {
+                  "key": "codMercado",
+                  "value": "{{codMercado}}",
+                  "disabled": true,
+                  "description": "Mercado de comercialización"
+                },
+                {
+                  "key": "estrato",
+                  "value": "{{estrato}}",
+                  "disabled": true,
+                  "description": "Estrato de la vivienda"
+                },
+                {
+                  "key": "idVivienda",
+                  "value": "{{idVivienda}}",
+                  "description": "Vivienda del usuario. Solo se usa junto con el header Authorization."
+                },
+                {
+                  "key": "at",
+                  "value": "{{at}}",
+                  "disabled": true,
+                  "description": "Hora simulada YYYY-MM-DDTHH:mm (pruebas)"
+                },
+                {
+                  "key": "timezone",
+                  "value": "America/Bogota",
+                  "disabled": true,
+                  "description": "Por defecto America/Bogota"
+                }
+              ]
+            },
+            "description": "Alertas de franja de alto precio (requiere la ubicación) y de consumo sobre lo habitual (requiere el contrato). Con idVivienda y el token respeta los horarios de confort. 400 MISSING_PARAMS sin contrato ni ubicación."
+          },
+          "response": []
+        },
+        {
+          "name": "Recomendaciones (HAR-4 / HAR-29)",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/dashboard/recommendations?noContrato={{noContrato}}&codComercializadora={{codComercializadora}}&idVivienda={{idVivienda}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "dashboard",
+                "recommendations"
+              ],
+              "query": [
+                {
+                  "key": "noContrato",
+                  "value": "{{noContrato}}"
+                },
+                {
+                  "key": "codComercializadora",
+                  "value": "{{codComercializadora}}"
+                },
+                {
+                  "key": "idZona",
+                  "value": "{{idZona}}",
+                  "disabled": true,
+                  "description": "Zona tarifaria de la vivienda"
+                },
+                {
+                  "key": "codMercado",
+                  "value": "{{codMercado}}",
+                  "disabled": true,
+                  "description": "Mercado de comercialización"
+                },
+                {
+                  "key": "estrato",
+                  "value": "{{estrato}}",
+                  "disabled": true,
+                  "description": "Estrato de la vivienda"
+                },
+                {
+                  "key": "idVivienda",
+                  "value": "{{idVivienda}}",
+                  "description": "Vivienda del usuario. Solo se usa junto con el header Authorization."
+                },
+                {
+                  "key": "date",
+                  "value": "{{date}}",
+                  "disabled": true,
+                  "description": "YYYY-MM-DD; por defecto hoy"
+                },
+                {
+                  "key": "limit",
+                  "value": "3",
+                  "disabled": true,
+                  "description": "1 a 10; por defecto 3"
+                },
+                {
+                  "key": "at",
+                  "value": "{{at}}",
+                  "disabled": true,
+                  "description": "Hora simulada YYYY-MM-DDTHH:mm (pruebas)"
+                },
+                {
+                  "key": "timezone",
+                  "value": "America/Bogota",
+                  "disabled": true,
+                  "description": "Por defecto America/Bogota"
+                }
+              ]
+            },
+            "description": "Lista corta de recomendaciones. Con idVivienda y el token son las recomendaciones guardadas de la vivienda (id numérico, para apply y dismiss) y se omiten las que caen en horarios de confort."
+          },
+          "response": []
+        },
+        {
+          "name": "Top electrodomésticos",
+          "request": {
+            "method": "GET",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/dashboard/appliances/top?noContrato={{noContrato}}&codComercializadora={{codComercializadora}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "dashboard",
+                "appliances",
+                "top"
+              ],
+              "query": [
+                {
+                  "key": "noContrato",
+                  "value": "{{noContrato}}"
+                },
+                {
+                  "key": "codComercializadora",
+                  "value": "{{codComercializadora}}"
+                },
+                {
+                  "key": "date",
+                  "value": "{{date}}",
+                  "disabled": true,
+                  "description": "YYYY-MM-DD; por defecto hoy"
+                },
+                {
+                  "key": "limit",
+                  "value": "5",
+                  "disabled": true,
+                  "description": "1 a 10; por defecto 5"
+                }
+              ]
+            },
+            "description": "Top de electrodomésticos por participación en el día (datos de ejemplo)."
+          },
+          "response": []
+        }
+      ]
+    },
+    {
+      "name": "Recomendaciones",
+      "item": [
+        {
+          "name": "Aceptar recomendación (HAR-35)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/recommendations/:id/apply?idVivienda={{idVivienda}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recommendations",
+                ":id",
+                "apply"
+              ],
+              "query": [
+                {
+                  "key": "idVivienda",
+                  "value": "{{idVivienda}}",
+                  "description": "Vivienda del usuario. Solo se usa junto con el header Authorization."
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{idRecomendacion}}"
+                }
+              ]
+            },
+            "description": "Con id numérico se registra en optimization-service con el token del usuario (exige idVivienda y Authorization; si faltan, 400 MISSING_VIVIENDA). Con id de texto (consejo general) responde persisted=false. 401/404/422 se reenvían; 502 si optimization-service falla."
+          },
+          "response": []
+        },
+        {
+          "name": "Rechazar recomendación (HAR-35)",
+          "request": {
+            "method": "POST",
+            "header": [],
+            "url": {
+              "raw": "{{baseUrl}}/recommendations/:id/dismiss?idVivienda={{idVivienda}}",
+              "host": [
+                "{{baseUrl}}"
+              ],
+              "path": [
+                "recommendations",
+                ":id",
+                "dismiss"
+              ],
+              "query": [
+                {
+                  "key": "idVivienda",
+                  "value": "{{idVivienda}}",
+                  "description": "Vivienda del usuario. Solo se usa junto con el header Authorization."
+                },
+                {
+                  "key": "motivo",
+                  "value": "No me conviene ese horario",
+                  "disabled": true,
+                  "description": "Opcional, máximo 255 caracteres"
+                }
+              ],
+              "variable": [
+                {
+                  "key": "id",
+                  "value": "{{idRecomendacion}}"
+                }
+              ]
+            },
+            "description": "Igual que aceptar; motivo es opcional."
+          },
+          "response": []
+        }
+      ]
+    }
+  ],
+  "auth": {
+    "type": "bearer",
+    "bearer": [
+      {
+        "key": "token",
+        "value": "{{userToken}}",
+        "type": "string"
+      }
+    ]
+  },
+  "variable": [
+    {
+      "key": "baseUrl",
+      "value": "http://localhost:7001/api/v1",
+      "type": "string"
+    },
+    {
+      "key": "userToken",
+      "value": "",
+      "type": "string",
+      "description": "JWT del usuario (Keycloak), sin el prefijo Bearer"
+    },
+    {
+      "key": "noContrato",
+      "value": "73894",
+      "type": "string"
+    },
+    {
+      "key": "codComercializadora",
+      "value": "ENERTOTAL",
+      "type": "string"
+    },
+    {
+      "key": "idVivienda",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "idRecomendacion",
+      "value": "1",
+      "type": "string"
+    },
+    {
+      "key": "idZona",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "codMercado",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "estrato",
+      "value": "",
+      "type": "string"
+    },
+    {
+      "key": "date",
+      "value": "",
+      "type": "string",
+      "description": "YYYY-MM-DD"
+    },
+    {
+      "key": "at",
+      "value": "",
+      "type": "string",
+      "description": "YYYY-MM-DDTHH:mm"
+    }
+  ]
+}

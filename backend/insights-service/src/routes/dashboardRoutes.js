@@ -203,7 +203,7 @@ router.get('/dashboard/appliances/top', getAppliancesTop);
 
 /**
  * @openapi
- * /api/v1/recommendations/{id}/apply:
+ * /recommendations/{id}/apply:
  *   post:
  *     tags: [Dashboard]
  *     summary: Acepta una recomendación (HAR-35)
@@ -224,7 +224,7 @@ router.post('/recommendations/:id/apply', postRecommendationApply);
 
 /**
  * @openapi
- * /api/v1/recommendations/{id}/dismiss:
+ * /recommendations/{id}/dismiss:
  *   post:
  *     tags: [Dashboard]
  *     summary: Rechaza una recomendación (HAR-35)
