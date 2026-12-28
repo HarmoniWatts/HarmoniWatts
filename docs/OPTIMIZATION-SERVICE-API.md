@@ -111,7 +111,18 @@ Cómo se calcula, por cada electrodoméstico activo y optimizable:
 1. Se toma su perfil semanal de consumo (`electrodomesticos-api`, HAR-20) y se separa en usos seguidos. Por ejemplo, «lunes 19:00, 2 h».
 2. Para cada uso se prueban las 24 horas de inicio del mismo día. Se descarta la hora si el ciclo completo toca un bloque de confort (HAR-4) o se encima con otro uso del mismo aparato.
 3. Gana la hora de menor costo (kWh × precio). Entre horas de igual costo, la de menor demanda prevista del hogar; después, la más cercana a la habitual. La predicción nunca elige una hora más cara.
-4. El ahorro mensual es el semanal × 30,4375 / 7. El ranking va de mayor a menor ahorro mensual.
+4. El ahorro mensual es el semanal × 30,4375 / 7.
+5. El ranking se ordena por `puntuacion` (HAR-40), que combina el ahorro con cuánto se mueve el uso según el **balance ahorro/confort** de la vivienda (`balanceAhorroConfort`, de 1 = máximo confort a 100 = máximo ahorro):
+
+   ```
+   ahorro      = ahorroMensualCop / mayor ahorroMensualCop de la vivienda      (0–1)
+   confort     = 1 − desplazamientoHoras / 23                                 (0–1)
+   puntuacion  = (100 − balance)/100 × confort + balance/100 × ahorro
+   ```
+
+   `desplazamientoHoras` es el promedio de horas que se mueve cada uso respecto a su hora habitual. Con balance 100 el orden es el del ahorro mensual; con balance 1, primero lo que menos cambia la rutina. El balance solo ordena: no cambia la hora sugerida ni el ahorro. Empates: mayor ahorro mensual.
+
+El balance se lee de `vivienda-api` (`GET /api/v1/viviendas/{id}/preferencias`, §8.1). Si la vivienda nunca lo guardó vale 50; si no se puede leer, el ranking se calcula igual con 50 (`BALANCE_AHORRO_CONFORT_DEFAULT`).
 
 Si el mes actual no tiene tarifa, se usa la del último publicado (`tarifa.vigente = false`). Si la predicción falla o viene vacía, se sigue solo con la tarifa (`prediccionUsada = false`). Si no se pueden leer los horarios de confort, responde `502`: no se recomienda sin conocerlos.
 
@@ -119,6 +130,7 @@ Si el mes actual no tiene tarifa, se usa la del último publicado (`tarifa.vigen
 {
   "idVivienda": 14,
   "generadoEn": "2026-12-15T12:47:58-05:00",
+  "balanceAhorroConfort": 50,
   "disponible": true,
   "motivo": null,
   "tarifa": { "mes": "2026-11", "vigente": false, "precioMin": 845.27, "precioMax": 864.14 },
@@ -129,6 +141,7 @@ Si el mes actual no tiene tarifa, se usa la del último publicado (`tarifa.vigen
     {
       "posicion": 1, "idElectro": 8, "nombre": "Lavadora", "tipoCodigo": "LAVADORA",
       "ahorroMensualCop": 82.87, "ahorroPct": 0.98, "costoMensualCop": 8454.3,
+      "desplazamientoHoras": 11, "puntuacion": 0.7609,
       "proxima": {
         "inicio": "2026-12-17T07:00:00-05:00", "duracionHoras": 2, "kwh": 0.75,
         "horaActual": "18:00", "horaInicio": "07:00", "horaFin": "09:00",
@@ -161,7 +174,7 @@ Con `disponible = false`, `motivo` es `SIN_UBICACION` (la vivienda no tiene ciud
 
 ### 3.1. `GET /oportunidades/{no_contrato}/{cod_retail}`
 
-Ranking guardado por el cálculo de hoy (§8.4), por `posicion`. Admite `id_electro` y `limite`. Cada elemento trae `id_ventana`, `posicion`, `id_electro`, `nombre_electro`, `hora_actual`, `hora_inicio`, `hora_fin`, `dias_semana` (1 = lunes), `ahorro_cop` (próximo uso), `ahorro_mensual_cop` y `ahorro_pct`.
+Ranking guardado por el cálculo de hoy (§8.4), por `posicion`. Admite `id_electro` y `limite`. Cada elemento trae `id_ventana`, `posicion`, `id_electro`, `nombre_electro`, `hora_actual`, `hora_inicio`, `hora_fin`, `dias_semana` (1 = lunes), `ahorro_cop` (próximo uso), `ahorro_mensual_cop`, `ahorro_pct`, `puntuacion` y `balance_usado` (HAR-40; `null` en las filas calculadas antes de este cambio).
 
 ### 3.2. `POST /oportunidades/{no_contrato}/{cod_retail}/recalcular`
 
@@ -558,14 +571,26 @@ Es una **estimación** frente a la hora habitual declarada con la tarifa de la v
 | Servicio | Endpoint | Autenticación | Si falla |
 |---|---|---|---|
 | `vivienda-api` | `GET /api/v1/viviendas` y `/{id}/confort` | Token del usuario | `502` |
+| `vivienda-api` | `GET /api/v1/viviendas/{id}/preferencias` (balance, HAR-40) | Token del usuario | Se usa balance 50 |
 | `electrodomesticos-api` | `GET /api/v1/viviendas/{id}/electrodomesticos/estimacion` | Token del usuario | `502` |
 | `tariff-service` | `GET /api/v1/tariff/ubicacion/tarifa` y `/calendario` | Ninguna | `502` |
 | `vivienda-api` | `GET /api/v1/internal/viviendas` (cálculo diario) | `X-Service-Token` | Se reintenta al arrancar |
+| `vivienda-api` | `GET /api/v1/internal/viviendas/{id}/preferencias` (cálculo diario, HAR-40) | `X-Service-Token` | Se usa balance 50 |
 | `electrodomesticos-api` | `GET /api/v1/internal/viviendas/{id}/electrodomesticos/estimacion` (cálculo diario) | `X-Service-Token` | Se omite esa vivienda |
 | `vivienda-api` | `GET /api/v1/internal/contratos/{noContrato}/{codComercializadora}` | `X-Service-Token` | `404` → `404`; otro error → `502` |
 | `electrodomesticos-api` | `GET /api/v1/internal/contratos/{noContrato}/{codComercializadora}/electrodomesticos` | `X-Service-Token` | `404` → `404`; otro error → `502` |
 | `tariff-service` | `GET /api/v1/tariff/active/daily-bands/contrato/{no_contrato}/{cod_comercializadora}?fecha=&consumo_mensual_kwh=` | Ninguna | `502` |
 | `prediction-service` | `GET /api/v1/prediction/contrato/{no_contrato}/{cod_retail}?horizonte=48&persistir=false` | Ninguna | Sigue sin predicción |
+
+**Balance ahorro/confort en `vivienda-api` (HAR-40).** Columna `preferenciaconfort.balance_ahorro_confort`:
+
+| Método | Ruta | Uso |
+|---|---|---|
+| GET | `/api/v1/viviendas/{id}/preferencias` | Frontend y ranking del usuario (JWT; `404` si la vivienda no es suya). |
+| PUT | `/api/v1/viviendas/{id}/preferencias` | Frontend: guarda el balance. Cuerpo `{ "balanceAhorroConfort": 70 }` (1–100; si no, `400`). Publica `preferencias.actualizadas` si el valor cambió. |
+| GET | `/api/v1/internal/viviendas/{id}/preferencias` | Cálculo diario (`X-Service-Token`; `404` si la vivienda no existe). |
+
+Respuesta de los tres: `{ "idVivienda": 14, "balanceAhorroConfort": 70, "porDefecto": false, "fechaActualizacion": "2026-12-27T10:15:00" }`. Sin fila guardada: `balanceAhorroConfort = 50`, `porDefecto = true` y `fechaActualizacion = null`.
 
 Los endpoints `/api/v1/internal/**` de `vivienda-api` y `electrodomesticos-api` exigen la cabecera `X-Service-Token` con el valor de `HW_SERVICE_TOKEN`. Los tres servicios deben tener el **mismo** valor. Si falta o no coincide, esos servicios responden `401` y este servicio responde `502`.
 
@@ -577,12 +602,13 @@ Cola `optimization-events` (durable), enlazada al exchange topic `harmoniwatts` 
 |---|---|
 | `tarifa.publicada` | Recalcula. |
 | `prediccion.generada` | Recalcula. |
-| `preferencias.actualizadas` | Recalcula. |
+| `preferencias.actualizadas` | Recalcula la vivienda (`vivienda-api` lo publica al guardar el balance o los horarios de confort). |
 | `electrodomestico.actualizado` | Recalcula. |
 
 Qué se recalcula:
 
-- Si el mensaje trae `no_contrato` y `cod_retail` (o `cod_comercializadora`), solo ese contrato.
+- Si el mensaje trae `id_vivienda`, solo esa vivienda, tenga o no contrato.
+- Si trae `no_contrato` y `cod_retail` (o `cod_comercializadora`), solo ese contrato.
 - Si no, todos los contratos activos.
 
 Un mensaje que no es JSON, o cuyo recálculo falla, se descarta sin reencolar y el error queda en el log. Si RabbitMQ no está disponible al arrancar, el servicio funciona igual, pero no recalcula por eventos.
@@ -592,6 +618,15 @@ Ejemplo de mensaje:
 ```json
 { "no_contrato": "73894", "cod_comercializadora": "ENERTOTAL" }
 ```
+
+`preferencias.actualizadas` de `vivienda-api` (`cambio`: `balance` o `confort`; `balance_ahorro_confort` solo en `balance`):
+
+```json
+{ "id_vivienda": 14, "no_contrato": "73894", "cod_retail": "ENERTOTAL", "cambio": "balance",
+  "balance_ahorro_confort": 70, "fecha": "2026-12-27T15:15:00Z" }
+```
+
+`vivienda-api` solo publica si tiene `RABBITMQ_URL`; el mensaje sale después de guardar, y si RabbitMQ falla lo guardado se mantiene y el cambio entra en el cálculo del día siguiente. El ranking del usuario (§3.0) no depende del evento: lee el balance en cada petición.
 
 ### 8.3. Eventos que publica
 
@@ -633,6 +668,7 @@ Todas las tablas las crea [`sql/migrate-optimization.sql`](../sql/migrate-optimi
 | `RABBITMQ_URL`, `RABBITMQ_EXCHANGE` | `""` (sin eventos), `harmoniwatts` | |
 | `HORIZONTE_HORAS` | `48` | Horas de predicción pedidas. |
 | `HORAS_DESPLAZABLES_DEFAULT` | `3` | Horas desplazables supuestas para los electrodomésticos desplazables. |
+| `BALANCE_AHORRO_CONFORT_DEFAULT` | `50` | Balance si la vivienda no lo guardó o `vivienda-api` no responde (HAR-40). |
 | `BATCH_HORA` | `5` | Hora del batch diario. |
 | `CORS_ORIGINS` | `http://localhost:4200` | Orígenes permitidos, separados por coma. |
 

@@ -10,6 +10,7 @@ from app.clients.http_client import HTTPClient
 from app.clients.prediction_client import PredictionClient
 from app.clients.tariff_client import TariffClient
 from app.clients.user_client import UserClient
+from app.core.exceptions import NotFoundError
 from app.repositories.db import SessionLocal
 from app.repositories.mongo_repo import MongoRepo
 from app.repositories.optimization_repo import OptimizationRepo
@@ -38,6 +39,21 @@ async def recalcular_contrato(no_contrato: str, cod_retail: str) -> dict:
             "ventanas": len(ventanas),
             "recomendaciones": len(recos),
         }
+    finally:
+        db.close()
+        await http.close()
+
+
+async def recalcular_vivienda(id_vivienda: int) -> dict:
+    """Una vivienda, tenga o no contrato (p. ej. preferencias.actualizadas, HAR-40)."""
+    http, db, mongo = HTTPClient(), SessionLocal(), MongoRepo()
+    try:
+        c = next((c for c in await UserClient(http).listar_viviendas() if c["vivienda"]["id"] == id_vivienda), None)
+        if c is None:
+            raise NotFoundError(f"La vivienda {id_vivienda} no tiene ubicación tarifaria")
+        ventanas = await _servicio(http, db, mongo).calcular_vivienda(c["vivienda"], c["bloques"])
+        recos = await RecomendacionesService(OptimizationRepo(db, mongo), mongo).generar(c["vivienda"])
+        return {"id_vivienda": id_vivienda, "ventanas": len(ventanas), "recomendaciones": len(recos)}
     finally:
         db.close()
         await http.close()

@@ -48,8 +48,9 @@ def http(handler):
     return httpx.AsyncClient(transport=httpx.MockTransport(handler))
 
 
-async def rankear(electros, tarifa=None, vivienda=VIVIENDA):
-    return await VentanasService(None, tarifa or Tarifa(), SinPrediccion()).ranking(vivienda, [], electros, AHORA)
+async def rankear(electros, tarifa=None, vivienda=VIVIENDA, balance=None):
+    return await VentanasService(None, tarifa or Tarifa(), SinPrediccion()).ranking(
+        vivienda, [], electros, AHORA, balance)
 
 
 async def test_ranking_por_ahorro_mensual_y_no_por_ahorro_de_un_uso():
@@ -119,6 +120,8 @@ def limpiar():
 
 def apis(req):
     assert req.headers["authorization"] == "Bearer abc"
+    if req.url.path.endswith("/preferencias"):
+        return httpx.Response(200, json={"idVivienda": 14, "balanceAhorroConfort": 1, "porDefecto": False})
     if req.url.path.endswith("/confort"):
         return httpx.Response(200, json={"bloques": []})
     if req.url.path.endswith("/estimacion"):
@@ -153,3 +156,78 @@ def test_rutas_por_contrato_exigen_token_de_servicio(monkeypatch, esperado, envi
     monkeypatch.setattr(settings, "HW_SERVICE_TOKEN", esperado)
     r = TestClient(app).get("/api/v1/optimization/plan/C-1/ENERTOTAL", headers={"X-Service-Token": enviado})
     assert r.status_code == 401
+
+
+# --- HAR-40: balance ahorro/confort ----------------------------------------
+# Secadora: 2 kWh en punta (18:00) → valle 23:00, 5 h después, mucho ahorro.
+# Ducha: 1 kWh a las 04:00 (media) → valle 03:00, 1 h antes, poco ahorro.
+BALANCE = [electro(1, "Secadora", [(0, 18, 1)], kwh=2.0), electro(2, "Ducha", [(0, 4, 1)])]
+
+
+async def test_el_balance_reordena_el_ranking():
+    ahorro = await rankear(BALANCE, balance=100)
+    confort = await rankear(BALANCE, balance=1)
+    assert [o["nombre"] for o in ahorro["oportunidades"]] == ["Secadora", "Ducha"]
+    assert [o["nombre"] for o in confort["oportunidades"]] == ["Ducha", "Secadora"]
+    assert [o["posicion"] for o in confort["oportunidades"]] == [1, 2]
+    assert (ahorro["balanceAhorroConfort"], confort["balanceAhorroConfort"]) == (100, 1)
+    assert {o["nombre"]: o["desplazamientoHoras"] for o in confort["oportunidades"]} == {"Secadora": 5, "Ducha": 1}
+    assert ahorro["oportunidades"][0]["puntuacion"] == 1.0
+    # El balance ordena; el ahorro de cada oportunidad no cambia
+    assert ahorro["ahorroMensualCop"] == confort["ahorroMensualCop"]
+
+
+async def test_sin_balance_se_usa_50():
+    r = await rankear(BALANCE)
+    assert r["balanceAhorroConfort"] == 50
+    assert [o["nombre"] for o in r["oportunidades"]] == ["Secadora", "Ducha"]
+
+
+def test_endpoint_del_usuario_usa_su_balance(limpiar):
+    r = cliente(lambda req: apis(req) if not req.url.path.endswith("/estimacion")
+                else httpx.Response(200, json={"electrodomesticos": BALANCE})).get(URL.format(14), headers=AUTH)
+    assert r.status_code == 200
+    assert r.json()["balanceAhorroConfort"] == 1
+    assert [o["nombre"] for o in r.json()["oportunidades"]] == ["Ducha", "Secadora"]
+
+
+def test_si_no_se_puede_leer_el_balance_se_calcula_con_50(limpiar):
+    def sin_balance(req):
+        return httpx.Response(500) if req.url.path.endswith("/preferencias") else apis(req)
+
+    r = cliente(sin_balance).get(URL.format(14), headers=AUTH)
+    assert r.status_code == 200 and r.json()["balanceAhorroConfort"] == 50
+
+
+class UserInterno:
+    def __init__(self, balance):
+        self.balance = balance
+
+    async def estimacion_interna(self, _):
+        return BALANCE
+
+    async def preferencias_interna(self, id_vivienda):
+        assert id_vivienda == 14
+        return {"balanceAhorroConfort": self.balance}
+
+
+class Repos:
+    def __init__(self):
+        self.filas, self.log = None, None
+
+    def reemplazar_ventanas_del_dia(self, id_vivienda, fecha, filas):
+        self.filas = filas
+
+    async def log_ranking(self, r, vivienda):
+        self.log = r
+
+
+async def test_calculo_diario_guarda_puntuacion_y_balance(monkeypatch):
+    from app.services import ventanas_service
+    monkeypatch.setattr(ventanas_service, "ahora_local", lambda: AHORA)
+    repos = Repos()
+    svc = VentanasService(UserInterno(1), Tarifa(), SinPrediccion(), repos, repos)
+    filas = await svc.calcular_vivienda(VIVIENDA, [])
+    assert [(f.nombre_electro, f.posicion, f.balance_usado) for f in filas] == [("Ducha", 1, 1), ("Secadora", 2, 1)]
+    assert filas[0].puntuacion > filas[1].puntuacion
+    assert repos.log["balanceAhorroConfort"] == 1

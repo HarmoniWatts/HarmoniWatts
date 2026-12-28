@@ -9,6 +9,7 @@ HORAS_SEMANA = 168
 MIN_SEMANA = HORAS_SEMANA * 60
 DIAS_POR_MES = 30.4375  # igual que electrodomesticos-api
 AHORRO_MINIMO_MES = 1.0  # COP; por debajo no es una oportunidad
+DESPLAZAMIENTO_MAX = 23  # horas: cada uso se mueve dentro de su mismo día
 
 # Por qué un electrodoméstico no tiene oportunidad
 NO_OPTIMIZABLE = "NO_OPTIMIZABLE"
@@ -47,6 +48,13 @@ class Resultado:
     @property
     def costo_mes(self) -> float:
         return self.costo_semana * DIAS_POR_MES / 7
+
+    @property
+    def desplazamiento(self) -> float:
+        """Horas promedio que se mueve cada uso respecto a su hora habitual."""
+        if not self.ventanas:
+            return 0.0
+        return sum(abs(v.sugerida - v.actual) for v in self.ventanas) / len(self.ventanas)
 
 
 def _minutos(hhmm: str) -> int:
@@ -210,6 +218,20 @@ def simular(
         dias_confort=confort,
         dias_solapa=solapa,
     )
+
+
+def puntuacion(ahorro_relativo: float, desplazamiento: float, balance: int) -> float:
+    """Puntuación 0–1 de una oportunidad según el balance ahorro/confort del usuario (HAR-40).
+
+    balance: 1 = máximo confort … 100 = máximo ahorro (preferenciaconfort.balance_ahorro_confort).
+    ahorro_relativo: ahorro mensual / el mayor ahorro mensual de la vivienda (0–1).
+    desplazamiento: horas promedio que se mueve el uso; moverlo menos es más cómodo.
+    Con balance 100 el orden es el del ahorro mensual; con balance 1, el de menor desplazamiento.
+    """
+    b = max(1, min(100, int(balance))) / 100
+    ahorro = max(0.0, min(1.0, ahorro_relativo))
+    confort = 1 - max(0.0, min(1.0, desplazamiento / DESPLAZAMIENTO_MAX))
+    return (1 - b) * confort + b * ahorro
 
 
 def proxima(ventanas: list[Ventana], ahora: datetime) -> tuple[Ventana, datetime]:

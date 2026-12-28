@@ -1,11 +1,17 @@
+import asyncio
+import logging
 from datetime import datetime
 from decimal import Decimal
 from zoneinfo import ZoneInfo
+
+import httpx
 
 from app.config import settings
 from app.core.exceptions import NotFoundError
 from app.domain import ventanas as motor
 from app.domain.models import VentanaOportunidad
+
+logger = logging.getLogger(__name__)
 
 
 def ahora_local() -> datetime:
@@ -23,15 +29,38 @@ class VentanasService:
         self.mongo_repo = mongo_repo
 
     async def ranking_usuario(self, id_vivienda: int, authorization: str) -> dict:
-        """Ranking calculado en el momento: refleja siempre la tarifa, la predicción y el confort vigentes."""
-        vivienda, bloques, electros = await self.user.contexto_usuario(id_vivienda, authorization)
-        return await self.ranking(vivienda, bloques, electros)
+        """Ranking calculado en el momento: refleja siempre la tarifa, la predicción, el confort y el balance vigentes."""
+        (vivienda, bloques, electros), balance = await asyncio.gather(
+            self.user.contexto_usuario(id_vivienda, authorization),
+            self._balance(id_vivienda, lambda: self.user.preferencias_usuario(id_vivienda, authorization)),
+        )
+        return await self.ranking(vivienda, bloques, electros, balance=balance)
 
-    async def ranking(self, vivienda: dict, bloques: list[dict], electros: list[dict], ahora: datetime | None = None):
+    @staticmethod
+    async def _balance(id_vivienda: int, leer) -> int:
+        """Balance ahorro/confort de la vivienda (HAR-40). Es una preferencia: si no se puede leer,
+        se calcula con el valor por defecto en lugar de dejar al usuario sin recomendaciones."""
+        try:
+            return max(1, min(100, int((await leer())["balanceAhorroConfort"])))
+        except (httpx.HTTPError, NotFoundError, KeyError, TypeError, ValueError) as exc:
+            logger.warning("Balance de la vivienda %s no disponible (%s): se usa %s",
+                           id_vivienda, type(exc).__name__, settings.BALANCE_AHORRO_CONFORT_DEFAULT)
+            return settings.BALANCE_AHORRO_CONFORT_DEFAULT
+
+    async def ranking(
+        self,
+        vivienda: dict,
+        bloques: list[dict],
+        electros: list[dict],
+        ahora: datetime | None = None,
+        balance: int | None = None,
+    ):
         ahora = ahora or ahora_local()
+        balance = settings.BALANCE_AHORRO_CONFORT_DEFAULT if balance is None else max(1, min(100, int(balance)))
         base = {
             "idVivienda": vivienda["id"],
             "generadoEn": ahora.isoformat(timespec="seconds"),
+            "balanceAhorroConfort": balance,
             "disponible": False,
             "motivo": None,
             "tarifa": None,
@@ -66,7 +95,8 @@ class VentanasService:
                 descartados.append(datos | {"motivo": res.motivo})
             else:
                 oportunidades.append(datos | self._oportunidad(res, ahora))
-        oportunidades.sort(key=lambda o: (-o["ahorroMensualCop"], o["idElectro"]))
+        self._puntuar(oportunidades, balance)
+        oportunidades.sort(key=lambda o: (-o["puntuacion"], -o["ahorroMensualCop"], o["idElectro"]))
         for i, o in enumerate(oportunidades, 1):
             o["posicion"] = i
         # Primero los que el usuario puede resolver (completar el horario o cambiar el confort)
@@ -87,6 +117,14 @@ class VentanasService:
         }
 
     @staticmethod
+    def _puntuar(oportunidades: list[dict], balance: int) -> None:
+        """Puntuación de cada oportunidad según el balance (HAR-40): ordena el ranking."""
+        mayor = max((o["ahorroMensualCop"] for o in oportunidades), default=0)
+        for o in oportunidades:
+            relativo = o["ahorroMensualCop"] / mayor if mayor > 0 else 0.0
+            o["puntuacion"] = round(motor.puntuacion(relativo, o["desplazamientoHoras"], balance), 4)
+
+    @staticmethod
     def _calcular(e: dict, precios, bloqueadas, demanda) -> motor.Resultado:
         if not e.get("optimizable"):
             return motor.Resultado(motivo=motor.NO_OPTIMIZABLE)
@@ -102,6 +140,7 @@ class VentanasService:
             "ahorroMensualCop": round(res.ahorro_mes, 2),
             "ahorroPct": round(res.ahorro_mes / res.costo_mes * 100, 2) if res.costo_mes else 0,
             "costoMensualCop": round(res.costo_mes, 2),
+            "desplazamientoHoras": round(res.desplazamiento, 2),
             "proxima": {
                 "inicio": inicio.isoformat(),
                 "duracionHoras": v.duracion,
@@ -133,15 +172,18 @@ class VentanasService:
 
     async def calcular_vivienda(self, vivienda: dict, bloques: list[dict]) -> list[VentanaOportunidad]:
         ahora = ahora_local()
-        electros = await self.user.estimacion_interna(vivienda["id"])
-        r = await self.ranking(vivienda, bloques, electros, ahora)
-        filas = [self._fila(o, vivienda, ahora) for o in r["oportunidades"]]
+        electros, balance = await asyncio.gather(
+            self.user.estimacion_interna(vivienda["id"]),
+            self._balance(vivienda["id"], lambda: self.user.preferencias_interna(vivienda["id"])),
+        )
+        r = await self.ranking(vivienda, bloques, electros, ahora, balance)
+        filas = [self._fila(o, vivienda, ahora, balance) for o in r["oportunidades"]]
         self.pg_repo.reemplazar_ventanas_del_dia(vivienda["id"], ahora.date(), filas)
         await self.mongo_repo.log_ranking(r, vivienda)
         return filas
 
     @staticmethod
-    def _fila(o: dict, vivienda: dict, ahora: datetime) -> VentanaOportunidad:
+    def _fila(o: dict, vivienda: dict, ahora: datetime, balance: int) -> VentanaOportunidad:
         p = o["proxima"]
         return VentanaOportunidad(
             no_contrato=vivienda.get("numeroContrato"),
@@ -161,6 +203,8 @@ class VentanasService:
             ahorro_pct=Decimal(str(o["ahorroPct"])),
             kwh_estimado=Decimal(str(p["kwh"])),
             posicion=o["posicion"],
+            puntuacion=Decimal(str(o["puntuacion"])),
+            balance_usado=balance,
             generado_en=ahora,
         )
 
@@ -180,6 +224,8 @@ class VentanasService:
                 "ahorro_cop": float(v.ahorro_cop),
                 "ahorro_mensual_cop": float(v.ahorro_mensual_cop),
                 "ahorro_pct": float(v.ahorro_pct),
+                "puntuacion": float(v.puntuacion) if v.puntuacion is not None else None,
+                "balance_usado": v.balance_usado,
             }
             for v in filas[:limite]
         ]

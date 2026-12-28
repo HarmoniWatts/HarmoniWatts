@@ -93,3 +93,18 @@ def test_simular_cuesta_cada_dia_con_ese_uso_y_marca_confort_y_solapes():
 
 def test_simular_sin_ese_uso_devuelve_none():
     assert m.simular(perfil((0, 19, 1)), PRECIOS, set(), 8, 23, 2, [1]) is None
+
+
+def test_puntuacion_segun_el_balance():
+    # balance 100: solo cuenta el ahorro; balance 1: casi solo cuánto se mueve el uso
+    assert m.puntuacion(1.0, 23, 100) == 1.0
+    assert m.puntuacion(0.2, 0, 100) == 0.2
+    assert m.puntuacion(1.0, 5, 1) < m.puntuacion(0.2, 1, 1)
+    assert m.puntuacion(1.0, 5, 50) > m.puntuacion(0.2, 1, 50)
+    assert m.puntuacion(2.0, -3, 500) == 1.0  # valores fuera de rango se acotan
+
+
+def test_desplazamiento_promedio_de_los_usos():
+    r = m.calcular(perfil((0, 19, 1), (1, 21, 1)), PRECIOS, set())
+    assert sorted(abs(v.sugerida - v.actual) for v in r.ventanas) == [2, 4]
+    assert r.desplazamiento == 3

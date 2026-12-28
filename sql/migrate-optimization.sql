@@ -51,6 +51,10 @@ CREATE TABLE IF NOT EXISTS ventana_oportunidad (
     CONSTRAINT uq_ventana_electro_dia UNIQUE (id_electro, fecha_calculo)
 );
 
+-- HAR-40: puntuación según el balance ahorro/confort de la vivienda
+ALTER TABLE ventana_oportunidad ADD COLUMN IF NOT EXISTS puntuacion DECIMAL(6,4);
+ALTER TABLE ventana_oportunidad ADD COLUMN IF NOT EXISTS balance_usado INTEGER;
+
 CREATE INDEX IF NOT EXISTS idx_ventana_vivienda
     ON ventana_oportunidad(id_vivienda, fecha_calculo, posicion);
 CREATE INDEX IF NOT EXISTS idx_ventana_contrato
@@ -59,7 +63,11 @@ CREATE INDEX IF NOT EXISTS idx_ventana_contrato
 COMMENT ON TABLE ventana_oportunidad IS
     'Mejor hora de cada electrodoméstico según el cálculo del día (HAR-29)';
 COMMENT ON COLUMN ventana_oportunidad.posicion IS
-    'Puesto en el ranking de la vivienda: 1 = mayor ahorro mensual';
+    'Puesto en el ranking de la vivienda: 1 = mayor puntuación';
+COMMENT ON COLUMN ventana_oportunidad.puntuacion IS
+    '0-1: combina ahorro mensual y desplazamiento de la hora según balance_usado (HAR-40)';
+COMMENT ON COLUMN ventana_oportunidad.balance_usado IS
+    'preferenciaconfort.balance_ahorro_confort usado: 1 = máximo confort, 100 = máximo ahorro';
 COMMENT ON COLUMN ventana_oportunidad.dias_semana IS '1 = lunes … 7 = domingo';
 
 -- 2. PERIODO_CRITICO ----------------------------------------------------------

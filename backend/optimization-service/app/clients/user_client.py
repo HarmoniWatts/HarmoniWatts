@@ -6,6 +6,7 @@ Resuelve el contexto de un contrato con los endpoints internos (entre servicios)
     GET /api/v1/internal/contratos
     GET /api/v1/internal/contratos/{noContrato}/{codComercializadora}
     GET /api/v1/internal/viviendas
+    GET /api/v1/internal/viviendas/{id}/preferencias
 - harmoniwatts-electrodomesticos-api
     GET /api/v1/internal/contratos/{noContrato}/{codComercializadora}/electrodomesticos
     GET /api/v1/internal/viviendas/{id}/electrodomesticos/estimacion
@@ -115,6 +116,17 @@ class UserClient:
             ),
         )
         return self._buscar(viviendas, id_vivienda), confort["bloques"], estimacion["electrodomesticos"]
+
+    async def preferencias_usuario(self, id_vivienda: int, authorization: str) -> dict:
+        """{idVivienda, balanceAhorroConfort, porDefecto, fechaActualizacion} con el token del usuario."""
+        return await self._get_usuario(settings.VIVIENDA_API_URL, f"/{id_vivienda}/preferencias", authorization)
+
+    async def preferencias_interna(self, id_vivienda: int) -> dict:
+        """Lo mismo para el cálculo diario (HAR-40)."""
+        return await self._get_json(
+            f"{settings.VIVIENDA_API_URL}/api/v1/internal/viviendas/{id_vivienda}/preferencias",
+            not_found=f"No existe la vivienda {id_vivienda}",
+        )
 
     async def listar_viviendas(self) -> list[dict]:
         """Viviendas con ubicación tarifaria: [{vivienda, bloques}] (cálculo diario)."""

@@ -5,7 +5,7 @@ import logging
 import aio_pika
 
 from app.config import settings
-from app.tasks.recalculo import recalcular_contrato, recalcular_todos
+from app.tasks.recalculo import recalcular_contrato, recalcular_todos, recalcular_vivienda
 
 logger = logging.getLogger(__name__)
 
@@ -20,7 +20,9 @@ ROUTING_KEYS = (
 class EventConsumer:
     """
     Escucha los eventos que invalidan las ventanas calculadas y recalcula:
-    - si el evento trae no_contrato y cod_retail (o cod_comercializadora), solo ese contrato;
+    - si el evento trae id_vivienda (preferencias.actualizadas de vivienda-api), solo esa vivienda,
+      aunque no tenga contrato;
+    - si trae no_contrato y cod_retail (o cod_comercializadora), solo ese contrato;
     - si no (p. ej. tarifa.publicada para toda una comercializadora), todos los contratos.
     """
 
@@ -52,10 +54,13 @@ class EventConsumer:
             except ValueError:
                 logger.warning("Evento %s con cuerpo no JSON: descartado", message.routing_key)
                 return
+            id_vivienda = payload.get("id_vivienda")
             no_contrato = payload.get("no_contrato")
             cod_retail = payload.get("cod_retail") or payload.get("cod_comercializadora")
             try:
-                if no_contrato and cod_retail:
+                if isinstance(id_vivienda, int) and id_vivienda > 0:
+                    await recalcular_vivienda(id_vivienda)
+                elif no_contrato and cod_retail:
                     await recalcular_contrato(no_contrato, cod_retail)
                 else:
                     await recalcular_todos()

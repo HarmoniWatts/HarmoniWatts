@@ -39,6 +39,8 @@ class Settings(BaseSettings):
     # La API de electrodomésticos no expone horas desplazables: se usa este valor
     # para los electrodomésticos marcados como desplazables.
     HORAS_DESPLAZABLES_DEFAULT: int = 3
+    # Balance ahorro/confort si la vivienda no lo guardó o vivienda-api no responde (HAR-40)
+    BALANCE_AHORRO_CONFORT_DEFAULT: int = 50
     BATCH_HORA: int = 5                        # 05:00 America/Bogota
     CORS_ORIGINS: str = "http://localhost:4200"  # separados por coma
     TZ: str = "America/Bogota"

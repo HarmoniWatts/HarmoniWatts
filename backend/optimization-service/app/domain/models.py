@@ -103,6 +103,8 @@ class VentanaOportunidad(Base):
     ahorro_cop = Column(Numeric(12, 2))  # por uso
     ahorro_mensual_cop = Column(Numeric(12, 2))
     ahorro_pct = Column(Numeric(6, 2))
+    puntuacion = Column(Numeric(6, 4))  # 0–1 según el balance (HAR-40); ordena posicion
+    balance_usado = Column(Integer)  # 1 = máximo confort … 100 = máximo ahorro
     generado_en = Column(DateTime(timezone=True))
 
 class PeriodoCritico(Base):
