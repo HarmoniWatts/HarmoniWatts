@@ -1,8 +1,10 @@
 import logging
-from datetime import datetime, time
+from datetime import datetime
+from decimal import Decimal
 
 from app.core.exceptions import InvalidInputError, NotFoundError
 from app.domain.alcance import Alcance
+from app.services.simulacion_service import leer_hora
 
 logger = logging.getLogger(__name__)
 
@@ -32,12 +34,33 @@ class DecisionesService:
     async def rechazar(self, alcance: Alcance, id_recomendacion, motivo):
         return await self._decidir(alcance, id_recomendacion, "rechazar", motivo_rechazo=motivo)
 
-    async def ajustar(self, alcance: Alcance, id_recomendacion, hora):
-        try:
-            hora_ajustada = time.fromisoformat(hora)
-        except (TypeError, ValueError):
-            raise InvalidInputError(f"Hora inválida: {hora!r}. Formato esperado HH:MM")
-        return await self._decidir(alcance, id_recomendacion, "ajustar", hora_ajustada=hora_ajustada)
+    async def ajustar(self, alcance: Alcance, id_recomendacion, hora, simulacion: dict | None = None):
+        """Acepta la recomendación a otra hora (HAR-36).
+
+        simulacion: resultado de SimulacionService para esa hora. Si la hora cae en un bloque de
+        confort o pisa otro uso del aparato, no se acepta; si se pudo calcular, se guarda el ahorro
+        real por uso a esa hora (es lo que suma el ahorro acumulado, HAR-18).
+        """
+        hora_ajustada = leer_hora(hora)
+        campos = {"hora_ajustada": hora_ajustada}
+        if simulacion is not None:
+            if not simulacion["valida"]:
+                raise InvalidInputError(self._motivo_invalida(hora, simulacion))
+            campos["restricciones_aplicadas"] = simulacion["restricciones_aplicadas"]
+            if simulacion["calculada"]:
+                campos["valor_ajustado_ahorro"] = Decimal(str(simulacion["ahorro_uso_cop"]))
+                campos["modelo_usado"] = "simulacion-tarifa"
+        return await self._decidir(alcance, id_recomendacion, "ajustar", **campos)
+
+    @staticmethod
+    def _motivo_invalida(hora: str, sim: dict) -> str:
+        nombres = ["", "lunes", "martes", "miércoles", "jueves", "viernes", "sábado", "domingo"]
+        partes = []
+        if sim.get("dias_en_confort"):
+            partes.append("cae en tu horario de confort (" + ", ".join(nombres[d] for d in sim["dias_en_confort"]) + ")")
+        if sim.get("dias_con_otro_uso"):
+            partes.append("se cruza con otro uso del electrodoméstico (" + ", ".join(nombres[d] for d in sim["dias_con_otro_uso"]) + ")")
+        return f"No se puede ajustar a las {hora}: " + " y ".join(partes)
 
     async def aceptar_lote(self, alcance: Alcance, ids):
         results = []
@@ -61,6 +84,8 @@ class DecisionesService:
                 "feedback_usuario": d.feedback_usuario,
                 "calificacion": d.calificacion,
                 "motivo_rechazo": d.motivo_rechazo,
+                "valor_ajustado_ahorro": float(d.valor_ajustado_ahorro) if d.valor_ajustado_ahorro is not None else None,
+                "restricciones_aplicadas": d.restricciones_aplicadas,
             }
             for d in decisiones
         ]

@@ -9,9 +9,11 @@ from datetime import date
 from fastapi import APIRouter, Body, Depends, Path, Query
 
 from app.api.deps import (
+    get_ahorro_service,
     get_decisiones_service,
     get_ranking_service,
     get_recomendaciones_service,
+    get_simulacion_service,
     token_usuario,
     vivienda_del_usuario,
 )
@@ -80,10 +82,18 @@ async def ajustar(
     id_recomendacion: int = Path(ge=1),
     hora: str = HORA,
     id_vivienda: int = Depends(vivienda_del_usuario),
+    authorization: str = Depends(token_usuario),
+    simulacion=Depends(get_simulacion_service),
     service=Depends(get_decisiones_service),
 ):
-    """HAR-36. Acepta la recomendación a la hora elegida por el usuario."""
-    return await service.ajustar(Alcance.vivienda(id_vivienda), id_recomendacion, hora)
+    """HAR-36. Acepta la recomendación a la hora elegida por el usuario.
+
+    422 si esa hora cae en un bloque de confort o pisa otro uso del aparato. Guarda el ahorro
+    simulado a esa hora, que es el que suma el ahorro acumulado.
+    """
+    alcance = Alcance.vivienda(id_vivienda)
+    sim = await simulacion.simular(alcance, id_recomendacion, hora, authorization)
+    return await service.ajustar(alcance, id_recomendacion, hora, sim)
 
 
 @router.get("/{id_vivienda}/recomendaciones/{id_recomendacion}/simulacion")
@@ -91,10 +101,22 @@ async def simulacion(
     id_recomendacion: int = Path(ge=1),
     hora: str = HORA,
     id_vivienda: int = Depends(vivienda_del_usuario),
-    service=Depends(get_recomendaciones_service),
+    authorization: str = Depends(token_usuario),
+    service=Depends(get_simulacion_service),
 ):
-    """HAR-36. Hoy solo valida la hora: no recalcula el ahorro."""
-    return await service.simular(Alcance.vivienda(id_vivienda), id_recomendacion, hora)
+    """HAR-36. Costo y ahorro del uso a la hora elegida, con la tarifa y el confort de la vivienda."""
+    return await service.simular(Alcance.vivienda(id_vivienda), id_recomendacion, hora, authorization)
+
+
+@router.get("/{id_vivienda}/ahorro")
+async def ahorro(
+    id_vivienda: int = Depends(vivienda_del_usuario),
+    desde: date | None = Query(None, description="YYYY-MM-DD; por defecto, desde la primera decisión"),
+    hasta: date | None = Query(None, description="YYYY-MM-DD; por defecto, hoy"),
+    service=Depends(get_ahorro_service),
+):
+    """Ahorro acumulado por las recomendaciones aceptadas o ajustadas (HAR-18)."""
+    return await service.acumulado(Alcance.vivienda(id_vivienda), desde, hasta)
 
 
 @router.get("/{id_vivienda}/decisiones")

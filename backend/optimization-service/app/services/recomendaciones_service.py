@@ -2,7 +2,6 @@ from datetime import date, datetime
 from zoneinfo import ZoneInfo
 
 from app.config import settings
-from app.domain.alcance import Alcance
 from app.domain.models import Recomendacion
 from app.services.ventanas_service import ahora_local
 
@@ -56,24 +55,6 @@ class RecomendacionesService:
         fecha = fecha or ahora_local().date()
         filas = self.repo.listar_recomendaciones_vivienda(id_vivienda, fecha, estado)
         return [self._to_dict_usuario(r, v, d) for r, v, d in filas]
-
-    async def simular(self, alcance: Alcance, id_recomendacion: int, hora: str):
-        recomendacion = self.repo.get_recomendacion(id_recomendacion)
-        if recomendacion is None:
-            return {"valida": False, "error": "Recomendacion no encontrada"}
-        if not alcance.incluye(recomendacion):
-            return {"valida": False, "error": "Recomendacion no pertenece al contrato"}
-        try:
-            hour = int(hora.split(":")[0])
-            valida = 0 <= hour <= 23
-        except (AttributeError, ValueError):
-            valida = False
-        return {
-            "valida": valida,
-            "hora": hora,
-            "ahorro_estimado_eur": float(recomendacion.ahorro_estimado_eur or 0),
-            "restricciones_aplicadas": [] if valida else ["hora_fuera_rango"],
-        }
 
     @staticmethod
     def _to_dict(recomendacion: Recomendacion):

@@ -78,3 +78,18 @@ def test_proxima_ventana_y_agrupacion_por_dias():
     # viernes 23:30: la de hoy ya empezó, la siguiente es el lunes
     _, inicio = m.proxima(ventanas, datetime(2026, 12, 18, 23, 30))
     assert inicio == datetime(2026, 12, 21, 23)
+
+
+def test_simular_cuesta_cada_dia_con_ese_uso_y_marca_confort_y_solapes():
+    # Lunes y miércoles a las 19 (1 h); el lunes también a las 21
+    p = perfil((0, 19, 1), (2, 19, 1), (0, 21, 1))
+    s = m.simular(p, PRECIOS, m.horas_bloqueadas([bloque("02:00", "03:00", [3])]), 19, 23, 2, [1, 2, 3])
+    assert s.dias == [1, 3]  # el martes no hay uso a las 19
+    assert (s.costo_actual, s.costo_sugerido, s.costo_nuevo) == (1000, 500, 500)
+    assert s.dias_confort == [3] and s.dias_solapa == []
+    assert round(s.ahorro_mes, 2) == round(500 * 2 * 30.4375 / 7, 2)
+    assert m.simular(p, PRECIOS, set(), 19, 23, 21, [1]).dias_solapa == [1]
+
+
+def test_simular_sin_ese_uso_devuelve_none():
+    assert m.simular(perfil((0, 19, 1)), PRECIOS, set(), 8, 23, 2, [1]) is None
