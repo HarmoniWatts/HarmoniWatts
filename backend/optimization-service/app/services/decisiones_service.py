@@ -73,22 +73,42 @@ class DecisionesService:
         return results
 
     async def listar(self, alcance: Alcance):
+        """Historial de decisiones, de la más reciente a la más antigua (HAR-41).
+
+        Cada decisión lleva lo que se le propuso al usuario (aparato, día, hora habitual y sugerida,
+        ahorro): con eso se ve qué acepta, qué rechaza y a qué horas prefiere mover cada aparato.
+        """
         decisiones = self.pg_repo.listar_decisiones(alcance)
-        return [
-            {
-                "id_decision": d.id_decision,
-                "id_recomendacion": d.id_recomendacion,
-                "decision": d.decision,
-                "fecha_decision": d.fecha_decision.isoformat() if d.fecha_decision else None,
-                "hora_ajustada": d.hora_ajustada.strftime("%H:%M") if d.hora_ajustada else None,
-                "feedback_usuario": d.feedback_usuario,
-                "calificacion": d.calificacion,
-                "motivo_rechazo": d.motivo_rechazo,
-                "valor_ajustado_ahorro": float(d.valor_ajustado_ahorro) if d.valor_ajustado_ahorro is not None else None,
-                "restricciones_aplicadas": d.restricciones_aplicadas,
-            }
-            for d in decisiones
-        ]
+        return [self._con_contexto(d) | self._decision_dict(d) for d in decisiones]
+
+    def _con_contexto(self, d) -> dict:
+        r = self.pg_repo.get_recomendacion(d.id_recomendacion)
+        if r is None:
+            return {}
+        v = self.pg_repo.get_ventana(r)
+        return {
+            "id_electro": r.id_electro,
+            "nombre_electro": v.nombre_electro if v else None,
+            "fecha_propuesta": r.fecha_propuesta.isoformat() if r.fecha_propuesta else None,
+            "hora_actual": v.hora_actual.strftime("%H:%M") if v else None,
+            "hora_sugerida": r.hora_inicio_sugerida.strftime("%H:%M") if r.hora_inicio_sugerida else None,
+            "ahorro_estimado_cop": float(r.ahorro_estimado_eur or 0),
+        }
+
+    @staticmethod
+    def _decision_dict(d) -> dict:
+        return {
+            "id_decision": d.id_decision,
+            "id_recomendacion": d.id_recomendacion,
+            "decision": d.decision,
+            "fecha_decision": d.fecha_decision.isoformat() if d.fecha_decision else None,
+            "hora_ajustada": d.hora_ajustada.strftime("%H:%M") if d.hora_ajustada else None,
+            "feedback_usuario": d.feedback_usuario,
+            "calificacion": d.calificacion,
+            "motivo_rechazo": d.motivo_rechazo,
+            "valor_ajustado_ahorro": float(d.valor_ajustado_ahorro) if d.valor_ajustado_ahorro is not None else None,
+            "restricciones_aplicadas": d.restricciones_aplicadas,
+        }
 
     async def _decidir(self, alcance: Alcance, id_recomendacion, accion, usuario=None, sesion=None, **campos):
         recomendacion = self.pg_repo.get_recomendacion(id_recomendacion)

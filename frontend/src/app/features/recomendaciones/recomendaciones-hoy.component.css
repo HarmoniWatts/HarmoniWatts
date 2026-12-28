@@ -216,6 +216,63 @@
   grid-column: 1;
 }
 
+/* Historial de decisiones (HAR-41) */
+.hd-sub {
+  margin: 0.25rem 0 0.5rem;
+  font-size: 0.92rem;
+  font-weight: 700;
+  color: var(--color-text-strong);
+}
+.hd-aprendido {
+  margin-bottom: 1rem;
+}
+.hd-aprendido li {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0.2rem 0.6rem;
+  padding: 0.45rem 0;
+  font-size: 0.9rem;
+}
+.hd-fila {
+  display: grid;
+  grid-template-columns: 7.5rem 1fr auto auto;
+  align-items: center;
+  gap: 0.3rem 0.9rem;
+  padding: 0.55rem 0;
+  font-size: 0.88rem;
+  border-top: 1px solid var(--color-border);
+}
+.hd-fecha {
+  color: var(--color-text-muted);
+  font-variant-numeric: tabular-nums;
+}
+.hd-que {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 0 0.5rem;
+  min-width: 0;
+}
+.hd-decision {
+  font-weight: 600;
+  color: var(--color-success-text);
+}
+.hd-decision--no {
+  color: var(--color-text-muted);
+}
+.hd-ahorro {
+  min-width: 5.5rem;
+  text-align: right;
+  font-variant-numeric: tabular-nums;
+}
+.hd-mas {
+  margin-top: 0.6rem;
+}
+@media (max-width: 560px) {
+  .hd-fila {
+    grid-template-columns: 1fr auto;
+  }
+}
+
 /* Mensajes y botones */
 .rh-msg {
   margin: 0 0 0.85rem;

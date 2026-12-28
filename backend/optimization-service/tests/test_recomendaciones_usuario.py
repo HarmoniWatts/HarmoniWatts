@@ -228,6 +228,17 @@ def test_historial_y_simulacion_de_la_vivienda(entorno):
     assert [x["id_recomendacion"] for x in lista] == [2] and lista[0]["decision"]["hora_ajustada"] == "22:00"
 
 
+def test_historial_lleva_lo_que_se_propuso_al_usuario(entorno):
+    """HAR-41: aparato, hora habitual, sugerida y ahorro de cada decisión, para aprender sus preferencias."""
+    c, *_ = entorno
+    c.post(f"{BASE}/14/recomendaciones/1/rechazar", params={"motivo": "No estoy en casa"}, headers=AUTH)
+    d = c.get(f"{BASE}/14/decisiones", headers=AUTH).json()[0]
+    assert d["decision"] == "rechazar" and d["motivo_rechazo"] == "No estoy en casa"
+    assert d["id_electro"] == 1 and d["nombre_electro"] == "Calentador"
+    assert (d["hora_actual"], d["hora_sugerida"]) == ("19:00", "23:00")
+    assert d["fecha_propuesta"] == "2026-12-14" and d["ahorro_estimado_cop"] == 120.5
+
+
 def test_cors_permite_post_desde_el_frontend(entorno):
     c, *_ = entorno
     r = c.options(f"{BASE}/14/recomendaciones/1/aceptar", headers={

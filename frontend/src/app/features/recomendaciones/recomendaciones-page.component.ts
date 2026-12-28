@@ -5,6 +5,7 @@ import { ViviendaContextService } from '../vivienda/vivienda-context.service';
 import { ViviendaSelectorComponent } from '../vivienda/vivienda-selector.component';
 import { OportunidadesService } from './oportunidades.service';
 import { RecomendacionesHoyComponent } from './recomendaciones-hoy.component';
+import { HistorialDecisionesComponent } from './historial-decisiones.component';
 import { RecomendacionesService } from './recomendaciones.service';
 import type { AhorroAcumulado } from './recomendaciones-guardadas.util';
 import { resumenAhorro } from './recomendaciones-guardadas.util';
@@ -15,7 +16,7 @@ import { cop, etiquetaCuando, etiquetaMes, etiquetaVentana, MOTIVO_LABEL } from 
 @Component({
   selector: 'app-recomendaciones-page',
   standalone: true,
-  imports: [RouterLink, ViviendaSelectorComponent, RecomendacionesHoyComponent],
+  imports: [RouterLink, ViviendaSelectorComponent, RecomendacionesHoyComponent, HistorialDecisionesComponent],
   templateUrl: './recomendaciones-page.component.html',
   styleUrl: './recomendaciones-page.component.css',
 })
@@ -29,6 +30,8 @@ export class RecomendacionesPageComponent {
   /** HAR-18: ahorro de las recomendaciones aceptadas o ajustadas. */
   readonly ahorro = signal<AhorroAcumulado | null>(null);
   readonly resumenAhorro = resumenAhorro;
+  /** Sube tras cada decisión: el historial (HAR-41) se vuelve a cargar. */
+  readonly decisiones = signal(0);
   readonly loading = signal(false);
   readonly error = signal<string | null>(null);
 
@@ -72,6 +75,11 @@ export class RecomendacionesPageComponent {
         this.loading.set(false);
       },
     });
+  }
+
+  onDecision(): void {
+    this.cargarAhorro();
+    this.decisiones.update((n) => n + 1);
   }
 
   /** Tras cada decisión el ahorro acumulado cambia. */
