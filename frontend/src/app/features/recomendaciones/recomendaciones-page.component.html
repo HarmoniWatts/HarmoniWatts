@@ -26,6 +26,10 @@
     <p class="rc-muted" role="status">Calculando las mejores horas…</p>
   }
 
+  @if (ctx.selected(); as v) {
+    <app-recomendaciones-hoy [idVivienda]="v.id" />
+  }
+
   @if (ranking(); as r) {
     @if (!r.disponible) {
       <section class="rc-card">
@@ -60,7 +64,7 @@
       </section>
 
       <section class="rc-card" aria-labelledby="rc-ranking">
-        <h2 id="rc-ranking" class="rc-section">Oportunidades de ahorro</h2>
+        <h2 id="rc-ranking" class="rc-section">Oportunidades de la semana</h2>
         <ol class="rc-lista">
           @for (o of r.oportunidades; track o.idElectro) {
             <li class="rc-item">
