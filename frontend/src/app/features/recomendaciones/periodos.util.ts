@@ -38,13 +38,17 @@ export function horaColombia(ahora: Date = new Date()): number {
   return Number(new Intl.DateTimeFormat('en-GB', { hour: '2-digit', hour12: false, timeZone: 'America/Bogota' }).format(ahora)) % 24;
 }
 
-/** Barra de 24 horas: altura relativa al precio y si es crítica. */
+/**
+ * Barra de 24 horas: altura entre el precio mínimo (15 %) y el máximo (100 %) del día, y si es crítica.
+ * Se escala sobre el rango del día porque en tarifas reales la diferencia puede ser de pocos pesos.
+ */
 export function barras(precios: number[], periodos: PeriodoCritico[]): { hora: number; pct: number; critica: boolean; precio: number }[] {
-  const max = Math.max(...precios, 1);
+  const min = Math.min(...precios);
+  const rango = Math.max(...precios) - min;
   return precios.map((precio, h) => ({
     hora: h,
     precio,
-    pct: Math.max(8, Math.round((precio / max) * 100)),
+    pct: rango > 0 ? Math.round(15 + ((precio - min) / rango) * 85) : 60,
     critica: periodos.some((p) => enFranja(p, h)),
   }));
 }

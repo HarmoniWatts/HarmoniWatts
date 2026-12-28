@@ -21,7 +21,8 @@ describe('períodos críticos (HAR-30)', () => {
     const b = barras(precios, [punta]);
     expect(b.filter((x) => x.critica).map((x) => x.hora)).toEqual([18, 19, 20, 21]);
     expect(b[18]!.pct).toBe(100);
-    expect(b[0]!.pct).toBe(50);
+    expect(b[0]!.pct).toBe(15);
+    expect(barras(Array(24).fill(700), [])[0]!.pct).toBe(60);
   });
 
   it('describe la franja', () => {
