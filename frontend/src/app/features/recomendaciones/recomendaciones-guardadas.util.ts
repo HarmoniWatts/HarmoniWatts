@@ -76,6 +76,30 @@ export function motivoRechazo(elegido: string, otro: string): string | null {
   return texto ? texto.slice(0, 255) : null;
 }
 
+/** Resultado de POST …/lote/aceptar: uno por recomendación (HAR-37). */
+export interface ResultadoLote {
+  id_recomendacion: number;
+  success: boolean;
+  id_decision?: number;
+  error?: string;
+}
+
+/** Ids pendientes seleccionados, en el orden de la lista (máx. 50, como el backend). */
+export function seleccionPendiente(lista: RecomendacionGuardada[], seleccion: ReadonlySet<number>): number[] {
+  return lista
+    .filter((r) => r.estado === 'pendiente' && seleccion.has(r.id_recomendacion))
+    .map((r) => r.id_recomendacion)
+    .slice(0, 50);
+}
+
+/** Texto del resultado del lote para el usuario. */
+export function mensajeLote(resultados: ResultadoLote[]): string {
+  const ok = resultados.filter((r) => r.success).length;
+  const fallidas = resultados.length - ok;
+  const aceptadas = `${ok} ${ok === 1 ? 'recomendación aceptada' : 'recomendaciones aceptadas'}`;
+  return fallidas ? `${aceptadas}; ${fallidas} no se pudieron aceptar.` : `${aceptadas} de una vez.`;
+}
+
 /** GET …/ahorro: ahorro acumulado por las recomendaciones aceptadas o ajustadas (HAR-18). */
 export interface AhorroAcumulado {
   desde: string | null;

@@ -2,7 +2,12 @@ import { HttpClient, HttpParams } from '@angular/common/http';
 import { inject, Injectable } from '@angular/core';
 import { Observable } from 'rxjs';
 import { environment } from '../../../environments/environment';
-import type { AhorroAcumulado, RecomendacionGuardada, SimulacionAjuste } from './recomendaciones-guardadas.util';
+import type {
+  AhorroAcumulado,
+  RecomendacionGuardada,
+  ResultadoLote,
+  SimulacionAjuste,
+} from './recomendaciones-guardadas.util';
 
 /** Recomendaciones guardadas de la vivienda y las decisiones del usuario (optimization-service). */
 @Injectable({ providedIn: 'root' })
@@ -22,6 +27,11 @@ export class RecomendacionesService {
   /** HAR-35 */
   aceptar(idVivienda: number, idRecomendacion: number): Observable<unknown> {
     return this.http.post(this.url(idVivienda, `/recomendaciones/${idRecomendacion}/aceptar`), {});
+  }
+
+  /** HAR-37: acepta varias de una vez; el resultado viene por cada una. */
+  aceptarLote(idVivienda: number, ids: number[]): Observable<ResultadoLote[]> {
+    return this.http.post<ResultadoLote[]>(this.url(idVivienda, '/recomendaciones/lote/aceptar'), ids);
   }
 
   /** HAR-35. El motivo es opcional. */

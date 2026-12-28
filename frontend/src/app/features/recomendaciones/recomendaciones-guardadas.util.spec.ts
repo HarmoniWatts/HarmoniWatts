@@ -5,10 +5,12 @@ import {
   detalleError,
   etiquetaEstado,
   HORAS_DIA,
+  mensajeLote,
   motivoRechazo,
   ordenar,
   restricciones,
   resumenAhorro,
+  seleccionPendiente,
 } from './recomendaciones-guardadas.util';
 
 function reco(id: number, extra: Partial<RecomendacionGuardada> = {}): RecomendacionGuardada {
@@ -106,5 +108,25 @@ describe('ahorro acumulado (HAR-18)', () => {
       .toBe('1 uso optimizado');
     expect(resumenAhorro({ ...base, usos_optimizados: 3, decisiones: { aceptadas: 2, ajustadas: 1, rechazadas: 0 } }))
       .toBe('3 usos optimizados · 1 con otra hora');
+  });
+});
+
+describe('aceptar en lote (HAR-37)', () => {
+  it('solo envía las pendientes seleccionadas, en el orden de la lista', () => {
+    const l = [reco(3), reco(1, { estado: 'aplicada' }), reco(2)];
+    expect(seleccionPendiente(l, new Set([2, 1, 3]))).toEqual([3, 2]);
+    expect(seleccionPendiente(l, new Set())).toEqual([]);
+  });
+
+  it('no envía más de 50', () => {
+    const l = Array.from({ length: 60 }, (_, i) => reco(i + 1));
+    expect(seleccionPendiente(l, new Set(l.map((r) => r.id_recomendacion)))).toHaveLength(50);
+  });
+
+  it('resume el resultado del lote', () => {
+    expect(mensajeLote([{ id_recomendacion: 1, success: true }, { id_recomendacion: 2, success: true }]))
+      .toBe('2 recomendaciones aceptadas de una vez.');
+    expect(mensajeLote([{ id_recomendacion: 1, success: true }, { id_recomendacion: 2, success: false }]))
+      .toBe('1 recomendación aceptada; 1 no se pudieron aceptar.');
   });
 });
