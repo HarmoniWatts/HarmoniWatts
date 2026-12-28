@@ -195,7 +195,7 @@ Si la hora habitual no tiene precio, no se puede estimar el ahorro y el electrod
 
 **c) Confort.** La ventana se marca con **confort comprometido** (impacto `alto`) cuando la mejor hora coincide con la habitual, porque no hay nada que mover, o cuando el electrodoméstico no admite desplazamiento. Si no, el impacto es `bajo`.
 
-**d) Puntuación.** Combina ahorro y confort según el **balance ahorro/confort** del usuario, un valor de 0 (máximo confort) a 100 (máximo ahorro):
+**d) Puntuación.** Combina ahorro y confort según el **balance ahorro/confort** del usuario, un valor de 1 (máximo confort) a 100 (máximo ahorro). Se retiró en QA junto con el algoritmo anterior y se volvió a incluir en HAR-40 sobre el motor actual: ahora el ahorro es relativo al mayor de la vivienda y el confort mide cuánto se mueve el uso (ver `OPTIMIZATION-SERVICE-API.md` §3.0). La fórmula original era:
 
 ```
 ahorro_score  = ahorro_% / 100                 (entre 0 y 1)
@@ -203,7 +203,7 @@ confort_score = 0 si confort comprometido, 1 si no
 puntuación    = (100 − balance)/100 × confort_score + balance/100 × ahorro_score
 ```
 
-Con el balance cerca de 0 pesa más no afectar el confort; con el balance cerca de 100 pesa más el ahorro. Hoy el balance es fijo en 50 (§9).
+Con el balance cerca de 1 pesa más no afectar el confort; con el balance cerca de 100 pesa más el ahorro. El balance se lee de `preferenciaconfort` en `vivienda-api` (50 si la vivienda no lo guardó) y la puntuación ordena el ranking.
 
 **Ejemplo.** Una lavadora de 2000 W que se usa a las 19:00:
 
@@ -341,7 +341,7 @@ En la construcción apareció un problema: cuando un endpoint interno lanzaba `R
 
 | Limitación | Efecto | Trabajo futuro |
 |---|---|---|
-| Balance ahorro/confort fijo en 50 | No refleja la preferencia del usuario (HAR-40). | Exponer `preferenciaconfort` por contrato y el deslizador en la interfaz. |
+| Balance ahorro/confort solo ordena (HAR-40) | El balance cambia el orden del ranking, no la hora elegida. | Usarlo también al elegir la hora (p. ej. limitar el desplazamiento con balance bajo) y el deslizador en la interfaz. |
 | Horas desplazables fijas en 3, sin límite real de desplazamiento | Una ventana puede quedar lejos de la hora habitual. | Agregar el dato a `electrodomesticos-api` y limitar la búsqueda a `hora_habitual ± horas_desplazables`. |
 | Algoritmo voraz, de una hora de uso, aparato por aparato | No hay una optimización global ni se considera la potencia simultánea. | Formular el plan diario como un problema de optimización con restricciones (HAR-33). |
 | Las decisiones no retroalimentan el modelo | No hay aprendizaje todavía (HAR-41). | Usar `detalle_decisiones` para ajustar las prioridades o el balance por usuario. |
