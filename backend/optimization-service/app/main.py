@@ -50,7 +50,8 @@ app.add_middleware(
     CORSMiddleware,
     allow_origins=[o.strip() for o in settings.CORS_ORIGINS.split(",") if o.strip()],
     # POST: decisiones del usuario sobre sus recomendaciones (aceptar, rechazar, ajustar, lote)
-    allow_methods=["GET", "POST"],
+    # PUT: preferencia de balance costo-confort (HAR-40)
+    allow_methods=["GET", "POST", "PUT"],
     allow_headers=["Authorization", "Content-Type"],
 )
 

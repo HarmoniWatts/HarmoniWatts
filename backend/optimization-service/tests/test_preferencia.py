@@ -83,3 +83,17 @@ def test_rutas_get_y_put(cliente):
     assert r.status_code == 200 and repo.balance == 75 and r.json()["recalculado"] is True
     assert c.put("/api/v1/optimization/viviendas/14/preferencia", json={"balance": 0}, headers=auth).status_code == 422
     assert c.put("/api/v1/optimization/viviendas/14/preferencia", json={"balance": 101}, headers=auth).status_code == 422
+
+
+def test_cors_permite_put_desde_el_frontend():
+    """El navegador envía un preflight OPTIONS antes del PUT /preferencia."""
+    from fastapi.testclient import TestClient
+
+    from app.main import app
+
+    r = TestClient(app).options(
+        "/api/v1/optimization/viviendas/1/preferencia",
+        headers={"Origin": "http://localhost:4200", "Access-Control-Request-Method": "PUT"},
+    )
+    assert r.status_code == 200
+    assert "PUT" in r.headers["access-control-allow-methods"]
