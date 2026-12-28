@@ -9,7 +9,7 @@ Este documento es el contrato de la API del `optimization-service` de HarmoniWat
 - el plan horario;
 - los procesos en segundo plano: el batch diario y los eventos de RabbitMQ.
 
-Swagger está disponible en `/docs` y el esquema OpenAPI generado por FastAPI en `/openapi.json`. La colección de Postman está en [`postman/HarmoniWatts optimization-service.postman_collection.json`](../backend/optimization-service/postman/HarmoniWatts%20optimization-service.postman_collection.json).
+Swagger está disponible en `/docs` y el esquema OpenAPI generado por FastAPI en `/openapi.json`. La colección de Postman está en [`postman/HarmoniWatts optimization-service.postman_collection.json`](../backend/optimization-service/postman/HarmoniWatts%20optimization-service.postman_collection.json) (ver §1.1).
 
 ---
 
@@ -39,6 +39,32 @@ Swagger está disponible en `/docs` y el esquema OpenAPI generado por FastAPI en
 
 > El `prediction-service` es una excepción: ante cualquier fallo, el cálculo sigue usando solo los precios.
 
+### 1.1. Colección de Postman
+
+La colección cubre todos los endpoints de §2 y se organiza por tipo de autenticación:
+
+| Carpeta | Rutas | Autenticación |
+|---|---|---|
+| Rutas del usuario | `/viviendas/{{idVivienda}}/...` (las 9 de §3.0, §6.7 y §7.3) | `Authorization: Bearer {{userToken}}`, definida en la carpeta. |
+| Oportunidades, Períodos críticos, Cargas flexibles, Recomendaciones, Plan horario, Decisiones | `/{recurso}/{{noContrato}}/{{codRetail}}/...` | `X-Service-Token: {{serviceToken}}`, definida en la colección y heredada por estas carpetas. |
+
+Variables de la colección:
+
+| Variable | Valor inicial | Uso |
+|---|---|---|
+| `baseUrl` | `http://localhost:8008/api/v1/optimization` | Base URL con el prefijo. |
+| `serviceToken` | vacío | Valor de `HW_SERVICE_TOKEN` del servicio. Sin él, las rutas por contrato responden `401`. |
+| `userToken` | vacío | JWT del usuario emitido por Keycloak, sin el prefijo `Bearer`. |
+| `idVivienda` | `1` | Vivienda del usuario del token; si es de otro usuario, `404`. |
+| `noContrato`, `codRetail` | `73894`, `ENERTOTAL` | Contrato de las rutas entre servicios. |
+| `idRecomendacion` | `1` | Recomendación para aceptar, rechazar, ajustar o simular. |
+| `hora` | `02:00` | `HH:MM` para `ajustar` y `simulacion`. |
+| `fecha` | `2026-12-14` | `YYYY-MM-DD` para el plan horario y el filtro de recomendaciones. |
+| `desde`, `hasta` | vacíos | Período del ahorro acumulado (§7.3). |
+| `idElectro` | vacío | Filtro opcional del ranking por contrato. |
+
+Los parámetros opcionales (`id_electro` en el ranking por contrato, `fecha` y `estado` en recomendaciones, `motivo` en rechazar, `desde` y `hasta` en ahorro) vienen desactivados en cada petición: se activan en la pestaña *Params* cuando se necesitan.
+
 ---
 
 ## 2. Resumen de endpoints
@@ -50,9 +76,10 @@ Todas las rutas llevan el prefijo `/api/v1/optimization`.
 | GET | `/viviendas/{id}/oportunidades` | Ranking de la vivienda del usuario, calculado en el momento (§3.0). | Sí |
 | GET | `/viviendas/{id}/recomendaciones` | Recomendaciones guardadas de la vivienda, con su decisión (§6.7). | Sí (vivienda-api) |
 | POST | `/viviendas/{id}/recomendaciones/{id_recomendacion}/aceptar` · `rechazar` · `ajustar` | Decisión del usuario (§6.7). | Sí (vivienda-api) |
-| GET | `/viviendas/{id}/recomendaciones/{id_recomendacion}/simulacion` | Valida una hora alternativa (§6.7). | Sí (vivienda-api) |
+| GET | `/viviendas/{id}/recomendaciones/{id_recomendacion}/simulacion` | Costo y ahorro a otra hora (§6.5). | Sí |
 | POST | `/viviendas/{id}/recomendaciones/lote/aceptar` | Acepta varias (§6.7). | Sí (vivienda-api) |
 | GET | `/viviendas/{id}/decisiones` | Historial de decisiones de la vivienda (§6.7). | Sí (vivienda-api) |
+| GET | `/viviendas/{id}/ahorro` | Ahorro acumulado de la vivienda (§7.3). | Sí (vivienda-api) |
 | GET | `/oportunidades/{no_contrato}/{cod_retail}` | Ranking de ventanas de oportunidad guardadas. | No |
 | POST | `/oportunidades/{no_contrato}/{cod_retail}/recalcular` | Recalcula ventanas y recomendaciones del contrato. | Sí |
 | GET | `/periodos-criticos/{no_contrato}/{cod_retail}` | Franjas de precio crítico de hoy. | Sí |
@@ -60,11 +87,12 @@ Todas las rutas llevan el prefijo `/api/v1/optimization`.
 | GET | `/recomendaciones/{no_contrato}/{cod_retail}` | Recomendaciones del contrato. | No |
 | POST | `/recomendaciones/{no_contrato}/{cod_retail}/{id_recomendacion}/aceptar` | Acepta una recomendación. | No |
 | POST | `/recomendaciones/{no_contrato}/{cod_retail}/{id_recomendacion}/rechazar` | Rechaza una recomendación. | No |
-| POST | `/recomendaciones/{no_contrato}/{cod_retail}/{id_recomendacion}/ajustar` | Acepta una recomendación con otra hora. | No |
-| GET | `/recomendaciones/{no_contrato}/{cod_retail}/{id_recomendacion}/simulacion` | Valida una hora alternativa. | No |
+| POST | `/recomendaciones/{no_contrato}/{cod_retail}/{id_recomendacion}/ajustar` | Acepta una recomendación con otra hora. | Sí |
+| GET | `/recomendaciones/{no_contrato}/{cod_retail}/{id_recomendacion}/simulacion` | Costo y ahorro a otra hora (§6.5). | Sí |
 | POST | `/recomendaciones/{no_contrato}/{cod_retail}/lote/aceptar` | Acepta varias recomendaciones. | No |
 | GET | `/plan/{no_contrato}/{cod_retail}` | Plan horario del contrato para una fecha. | No |
 | GET | `/decisiones/{no_contrato}/{cod_retail}` | Historial de decisiones del contrato. | No |
+| GET | `/decisiones/{no_contrato}/{cod_retail}/ahorro` | Ahorro acumulado del contrato (§7.3). | No |
 
 Los endpoints que **no** llaman a otros servicios leen lo que dejó el último recálculo. Un contrato que nunca se recalculó devuelve listas vacías. El recálculo se hace con el endpoint `POST .../recalcular`, el batch diario o un evento (§8).
 
@@ -298,38 +326,91 @@ Acepta la recomendación con otra hora: el estado pasa a `aplicada` y la decisi�
 |---|---|---|---|---|
 | `hora` | query | string | sí | Hora elegida por el usuario, `HH:MM`. |
 
+Antes de guardar se simula la hora (§6.5). Si cae en un bloque de confort o se cruza con otro uso del mismo electrodoméstico, **no se acepta** (`422`). Si la simulación pudo calcular el costo, la decisión guarda:
+
+- `valor_ajustado_ahorro`: ahorro real por uso a esa hora (`ahorro_uso_cop`), en COP. Puede ser negativo si la hora es más cara que la habitual. Es el valor que suma el ahorro acumulado (§7.3).
+- `restricciones_aplicadas`: los avisos de la simulación (p. ej. `["SIN_AHORRO"]`).
+- `modelo_usado`: `"simulacion-tarifa"`.
+
+Si no se pudo calcular (`calculada = false`), la hora se acepta sin `valor_ajustado_ahorro`.
+
 **Respuesta `200`**: la decisión, con el mismo formato que en §6.2, `"decision": "ajustar"` y `"hora_ajustada": "02:00:00"` (con segundos).
 
 | HTTP | Cuándo |
 |---|---|
 | `404` | Igual que en §6.2. |
-| `422` | Falta `hora`, o no tiene formato de hora: `"Hora inválida: '25:00'. Formato esperado HH:MM"`. |
+| `422` | Falta `hora`, no tiene formato `HH:MM` (`"Hora inválida: '25:00'. Formato esperado HH:MM"`), o no se puede elegir: `"No se puede ajustar a las 21:00: cae en tu horario de confort (lunes)"`. |
+| `502` | Falla `vivienda-api`, `electrodomesticos-api` o `tariff-service` al simular. |
 
 ### 6.5. `GET .../{id_recomendacion}/simulacion`
 
-Comprueba si una hora alternativa es válida antes de ajustar. No guarda nada.
+Calcula qué pasaría si el uso empezara a otra hora (HAR-36), con los mismos datos y reglas que el ranking:
+
+- el perfil semanal del electrodoméstico, de `electrodomesticos-api`;
+- la tarifa de la ubicación de la vivienda, de `tariff-service`;
+- los bloques de confort, de `vivienda-api`.
+
+Se costea el uso que empieza a la hora habitual (`hora_actual` de la ventana), en cada día de la semana que lo tiene, movido a `hora` el mismo día. No guarda nada.
+
+En la ruta del usuario los datos se piden con su token; en la ruta por contrato, con los endpoints internos (`X-Service-Token`).
 
 | Parámetro | Dónde | Tipo | Obligatorio | Descripción |
 |---|---|---|---|---|
-| `hora` | query | string | sí | Hora a simular, `HH:MM`. |
+| `hora` | query | string | sí | Hora a simular, `HH:MM`. La tarifa es horaria: se costea desde la hora en punto (`21:30` cuenta como `21:00`). |
 
 **Respuesta `200`**:
 
 ```json
-{ "valida": true, "hora": "04:00", "ahorro_estimado_eur": 185.4, "restricciones_aplicadas": [] }
+{
+  "id_recomendacion": 15,
+  "hora": "04:00",
+  "hora_sugerida": "23:00",
+  "hora_actual": "19:00",
+  "calculada": true,
+  "valida": true,
+  "restricciones_aplicadas": [],
+  "dias": [1, 2],
+  "dias_en_confort": [],
+  "dias_con_otro_uso": [],
+  "duracion_horas": 1,
+  "kwh_uso": 1.0,
+  "tarifa_mes": "2026-12",
+  "costo_actual_cop": 1000.0,
+  "costo_sugerido_cop": 500.0,
+  "costo_simulado_cop": 700.0,
+  "ahorro_uso_cop": 300.0,
+  "ahorro_mensual_cop": 2608.93,
+  "diferencia_vs_sugerida_cop": 200.0,
+  "ahorro_estimado_eur": 300.0
+}
 ```
 
-Si la hora no es válida, `valida` es `false` y `restricciones_aplicadas` es `["hora_fuera_rango"]`.
+| Campo | Descripción |
+|---|---|
+| `dias` | Días (1 = lunes … 7 = domingo) con ese uso a la hora habitual. |
+| `costo_*_cop` | Costo promedio de un uso a la hora habitual, a la sugerida y a la simulada. |
+| `ahorro_uso_cop` | `costo_actual_cop − costo_simulado_cop`. Negativo si la hora es más cara que la habitual. |
+| `ahorro_mensual_cop` | `ahorro_uso_cop × len(dias) × 30.4375 / 7`. |
+| `diferencia_vs_sugerida_cop` | `costo_simulado_cop − costo_sugerido_cop`. Mayor que 0: la hora elegida es más cara que la sugerida. |
+| `ahorro_estimado_eur` | Igual a `ahorro_uso_cop`; se mantiene por compatibilidad. |
+| `valida` | `false` si hay alguna restricción bloqueante. |
+| `calculada` | `false` si no se pudo costear: entonces solo vienen `hora`, `hora_sugerida`, `hora_actual`, `valida` y `restricciones_aplicadas`. |
 
-Si la recomendación no existe o es de otro contrato, responde **`200`** (no `404`):
+`restricciones_aplicadas`:
 
-```json
-{ "valida": false, "error": "Recomendacion no encontrada" }
-```
+| Código | Bloquea | Cuándo |
+|---|---|---|
+| `CONFORT` | Sí | Alguna hora del ciclo cae en un bloque de confort (`dias_en_confort`). |
+| `SOLAPA_USO` | Sí | Se cruza con otro uso del mismo electrodoméstico (`dias_con_otro_uso`). |
+| `SIN_AHORRO` | No | La hora no es más barata que la habitual. |
+| `SIN_USO` | No | No hay ventana guardada para la recomendación, o el horario del aparato cambió desde el cálculo. `calculada = false`. |
+| `SIN_UBICACION` / `SIN_TARIFA` | No | La vivienda no tiene ubicación tarifaria o no hay tarifa. `calculada = false`. |
 
-```json
-{ "valida": false, "error": "Recomendacion no pertenece al contrato" }
-```
+| HTTP | Cuándo |
+|---|---|
+| `404` | La recomendación no existe o es de otra vivienda / contrato. |
+| `422` | `hora` sin formato `HH:MM`. |
+| `502` | Falla un servicio externo. |
 
 ### 6.6. `POST .../lote/aceptar`
 
@@ -357,6 +438,7 @@ Las mismas operaciones de §6 y §7.2, pero autenticadas con el JWT del usuario 
 
 | Método | Ruta | Parámetros |
 |---|---|---|
+| GET | `/viviendas/{id}/oportunidades` | — (ver §3.0) |
 | GET | `/viviendas/{id}/recomendaciones` | `fecha` (opcional, hoy por defecto), `estado` (`pendiente` \| `aplicada` \| `descartada`) |
 | POST | `/viviendas/{id}/recomendaciones/{id_recomendacion}/aceptar` | — |
 | POST | `/viviendas/{id}/recomendaciones/{id_recomendacion}/rechazar` | `motivo` (query, máx. 255) |
@@ -364,6 +446,7 @@ Las mismas operaciones de §6 y §7.2, pero autenticadas con el JWT del usuario 
 | GET | `/viviendas/{id}/recomendaciones/{id_recomendacion}/simulacion` | `hora` (query, `HH:MM`) |
 | POST | `/viviendas/{id}/recomendaciones/lote/aceptar` | body: lista de ids (1–50) |
 | GET | `/viviendas/{id}/decisiones` | — |
+| GET | `/viviendas/{id}/ahorro` | `desde`, `hasta` (opcionales, ver §7.3) |
 
 Cada recomendación de `GET /viviendas/{id}/recomendaciones` trae, además de los campos de §6.1: `inicio` (fecha-hora ISO con zona, p. ej. `"2026-12-14T23:00:00-05:00"`), `nombre_electro`, `hora_actual`, `ahorro_mensual_cop`, `ahorro_pct` y `decision` (`{ decision, fecha_decision, hora_ajustada, motivo_rechazo }` o `null`).
 
@@ -426,7 +509,45 @@ Historial de decisiones del contrato, de la más reciente a la más antigua.
 ]
 ```
 
-`decision` toma los valores `aceptar`, `rechazar` o `ajustar`.
+`decision` toma los valores `aceptar`, `rechazar` o `ajustar`. Cada decisión incluye también `valor_ajustado_ahorro` (COP por uso, solo en ajustes simulados) y `restricciones_aplicadas`.
+
+### 7.3. Ahorro acumulado (HAR-18)
+
+- Usuario: `GET /viviendas/{id}/ahorro` (JWT).
+- Entre servicios: `GET /decisiones/{no_contrato}/{cod_retail}/ahorro` (`X-Service-Token`).
+
+Suma el ahorro de las recomendaciones **aceptadas o ajustadas** cuya `fecha_propuesta` está en el rango. Cada una es un uso movido desde la hora habitual:
+
+- aceptada: el ahorro por uso de la recomendación (`ahorro_estimado_eur`);
+- ajustada: el ahorro simulado a la hora elegida (`valor_ajustado_ahorro`), o el de la recomendación si no se pudo simular.
+
+Es una **estimación** frente a la hora habitual declarada con la tarifa de la vivienda, no una medición del medidor.
+
+| Parámetro | Dónde | Tipo | Obligatorio | Descripción |
+|---|---|---|---|---|
+| `desde` | query | date | no | Por defecto, sin límite inferior. |
+| `hasta` | query | date | no | Por defecto, hoy. |
+
+**Respuesta `200`**:
+
+```json
+{
+  "desde": "2026-12-01",
+  "hasta": "2026-12-31",
+  "ahorro_total_cop": 920.5,
+  "kwh_desplazados": 2.0,
+  "usos_optimizados": 2,
+  "decisiones": { "aceptadas": 1, "ajustadas": 1, "rechazadas": 0 },
+  "por_mes": [{ "mes": "2026-12", "ahorro_cop": 920.5, "usos": 2 }],
+  "por_electro": [
+    { "id_electro": 2, "nombre_electro": "Lavadora", "ahorro_cop": 800.0, "usos": 1 },
+    { "id_electro": 1, "nombre_electro": "Calentador", "ahorro_cop": 120.5, "usos": 1 }
+  ],
+  "base_comparacion": "hora_habitual"
+}
+```
+
+`insights-service` lo usa en `GET /api/v1/dashboard/summary?idVivienda=`: `savingsAccumulatedCop` pasa a ser el ahorro del mes (`savingsSource = "recomendaciones"`). Sin `idVivienda`, o si este servicio falla, mantiene la estimación por tarifa (`savingsSource = "estimacion_tarifa"`).
 
 ---
 
@@ -520,7 +641,7 @@ Todas las tablas las crea [`sql/migrate-optimization.sql`](../sql/migrate-optimi
 ## 9. Limitaciones conocidas
 
 1. **`ahorro_estimado_eur` está en COP:** el nombre viene de la tabla `recomendacion` existente.
-2. **La simulación es limitada:** §6.5 solo valida que la hora esté entre 0 y 23 y devuelve el ahorro original de la recomendación.
+2. **Simulación y ahorro por hora en punto:** la tarifa es horaria, así que §6.5 costea desde la hora en punto. El ahorro acumulado (§7.3) es una estimación frente a la hora habitual, no una medición.
 3. **Los períodos críticos dependen del mes actual:** §4.1 responde `502` mientras la tarifa del mes no esté publicada, y con precios casi planos marca demasiadas horas.
 4. **Horas desplazables supuestas:** §5.1 devuelve 3 para todos los optimizables.
 5. **Sin control de estado en las decisiones:** una recomendación ya decidida puede volver a decidirse.

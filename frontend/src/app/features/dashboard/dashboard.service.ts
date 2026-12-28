@@ -36,8 +36,12 @@ export class DashboardService {
   }
 
   getSummary(params?: DashboardQueryParams): Observable<DashboardSummaryResponse> {
+    let p = this.toParams(params);
+    if (params?.idVivienda != null) {
+      p = p.set('idVivienda', String(params.idVivienda));
+    }
     return this.http.get<DashboardSummaryResponse>(this.url(this.endpoints().summaryPath), {
-      params: this.toParams(params),
+      params: p,
     });
   }
 

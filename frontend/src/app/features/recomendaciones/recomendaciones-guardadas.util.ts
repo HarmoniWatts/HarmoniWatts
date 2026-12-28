@@ -76,6 +76,29 @@ export function motivoRechazo(elegido: string, otro: string): string | null {
   return texto ? texto.slice(0, 255) : null;
 }
 
+/** GET …/ahorro: ahorro acumulado por las recomendaciones aceptadas o ajustadas (HAR-18). */
+export interface AhorroAcumulado {
+  desde: string | null;
+  hasta: string;
+  ahorro_total_cop: number;
+  kwh_desplazados: number;
+  usos_optimizados: number;
+  decisiones: { aceptadas: number; ajustadas: number; rechazadas: number };
+  por_mes: { mes: string; ahorro_cop: number; usos: number }[];
+  por_electro: { id_electro: number; nombre_electro: string | null; ahorro_cop: number; usos: number }[];
+}
+
+/** '3 usos optimizados · 2 aceptadas, 1 con otra hora' */
+export function resumenAhorro(a: AhorroAcumulado): string {
+  const n = a.usos_optimizados;
+  if (n === 0) return 'Acepta una recomendación para empezar a ahorrar';
+  const partes = [`${n} ${n === 1 ? 'uso optimizado' : 'usos optimizados'}`];
+  if (a.decisiones.ajustadas) {
+    partes.push(`${a.decisiones.ajustadas} con otra hora`);
+  }
+  return partes.join(' · ');
+}
+
 /** Resultado de GET …/simulacion?hora=HH:MM (HAR-36). */
 export interface SimulacionAjuste {
   id_recomendacion: number;

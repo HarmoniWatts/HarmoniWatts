@@ -45,6 +45,7 @@ const options = {
               }
             },
             savingsAccumulatedCop: { type: 'integer', example: 18900 },
+            savingsSource: { type: 'string', enum: ['recomendaciones', 'estimacion_tarifa'] },
             savingsPeriod: {
               type: 'object',
               properties: {
