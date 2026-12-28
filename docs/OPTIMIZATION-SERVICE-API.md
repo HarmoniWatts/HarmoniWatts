@@ -123,7 +123,7 @@ Si el mes actual no tiene tarifa, se usa la del último publicado (`tarifa.vigen
   "generadoEn": "2026-12-15T12:47:58-05:00",
   "disponible": true,
   "motivo": null,
-  "tarifa": { "mes": "2026-11", "vigente": false, "precioMin": 845.27, "precioMax": 864.14 },
+  "tarifa": { "mes": "2026-11", "vigente": false, "estimada": false, "precioMin": 845.27, "precioMax": 864.14 },
   "prediccionUsada": true,
   "horariosConfort": 1,
   "ahorroMensualCop": 82.87,
@@ -144,6 +144,8 @@ Si el mes actual no tiene tarifa, se usa la del último publicado (`tarifa.vigen
   "descartados": [{ "idElectro": 13, "nombre": "Calentador", "tipoCodigo": "TERMO_ELECTRICO", "motivo": "CONFORT" }]
 }
 ```
+
+`tarifa.estimada` es `true` cuando la comercializadora aún no publica el mes y tariff-service devuelve una estimación. Esa tarifa se guarda en caché solo 5 minutos (la publicada, 30), para que la publicada la reemplace en cuanto se sincroniza.
 
 | `descartados[].motivo` | Significado |
 |---|---|
@@ -219,7 +221,7 @@ Lo mismo para la vivienda del usuario, con su JWT y la tarifa de la ubicación d
   "fecha": "2026-12-27",
   "disponible": true,
   "motivo": null,
-  "tarifa": { "mes": "2026-12", "vigente": true, "precioMin": 500.0, "precioMax": 1000.0, "precioPromedio": 708.33 },
+  "tarifa": { "mes": "2026-12", "vigente": true, "estimada": false, "precioMin": 500.0, "precioMax": 1000.0, "precioPromedio": 708.33 },
   "precios": [500.0, 500.0, "… 24 valores, uno por hora"],
   "periodos": [
     { "horaInicio": "18:00", "horaFin": "22:00", "horas": 4, "precioPromedio": 1000.0, "sobrePromedioPct": 41.2 }

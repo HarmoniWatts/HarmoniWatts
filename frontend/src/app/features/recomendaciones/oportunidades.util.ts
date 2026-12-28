@@ -38,8 +38,11 @@ export interface RankingOportunidades {
   generadoEn: string;
   disponible: boolean;
   motivo: 'SIN_UBICACION' | 'SIN_TARIFA' | null;
-  /** mes 'YYYY-MM'; vigente = false si es el último publicado y no el actual. */
-  tarifa: { mes: string; vigente: boolean; precioMin: number; precioMax: number } | null;
+  /**
+   * mes 'YYYY-MM'; vigente = false si es el último publicado y no el actual;
+   * estimada = true si el mes aún no está publicado y los precios son una estimación.
+   */
+  tarifa: { mes: string; vigente: boolean; estimada?: boolean; precioMin: number; precioMax: number } | null;
   prediccionUsada: boolean;
   horariosConfort: number;
   ahorroMensualCop: number;

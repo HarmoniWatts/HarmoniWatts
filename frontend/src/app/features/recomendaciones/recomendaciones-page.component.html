@@ -80,7 +80,9 @@
           <div class="rc-kpi">
             <span>Tarifa usada</span>
             <strong class="rc-mes">{{ etiquetaMes(t.mes) }}</strong>
-            @if (!t.vigente) {
+            @if (t.estimada) {
+              <small>Estimada: la comercializadora aún no la publica</small>
+            } @else if (!t.vigente) {
               <small>La última publicada</small>
             }
           </div>

@@ -2,6 +2,8 @@ import axios from 'axios';
 import config from '../config/index.js';
 
 const CACHE_TTL_MS = 30 * 60 * 1000;
+/** La tarifa estimada (mes sin publicar) o su falta duran poco, para que la publicada la reemplace pronto. */
+const CACHE_TTL_ESTIMADA_MS = 5 * 60 * 1000;
 
 /**
  * Cliente de tariff-service por ubicación de la vivienda (zona, mercado, estrato).
@@ -18,7 +20,7 @@ class TariffService {
   async getPreciosVigentes(ubicacion, fecha) {
     const key = `${ubicacion.idZona}|${ubicacion.codMercado}|${ubicacion.estrato}|${fecha}`;
     const hit = this.cache.get(key);
-    if (hit && Date.now() - hit.at < CACHE_TTL_MS) return hit.data;
+    if (hit && Date.now() - hit.at < hit.ttl) return hit.data;
     const params = { id_zona: ubicacion.idZona, cod_mercado: ubicacion.codMercado, estrato: ubicacion.estrato };
     let data = null;
     try {
@@ -28,7 +30,8 @@ class TariffService {
       data = await this.ultimaPublicada(params, Number(fecha.slice(0, 4)));
     }
     const precios = data?.precios ?? null;
-    this.cache.set(key, { at: Date.now(), data: precios });
+    const ttl = precios && !data?.es_estimado ? CACHE_TTL_MS : CACHE_TTL_ESTIMADA_MS;
+    this.cache.set(key, { at: Date.now(), data: precios, ttl });
     return precios;
   }
 
