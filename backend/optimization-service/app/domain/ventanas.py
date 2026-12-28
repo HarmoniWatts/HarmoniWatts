@@ -142,6 +142,76 @@ def calcular(
     return res
 
 
+@dataclass
+class Simulacion:
+    """Un uso habitual movido a la hora que elige el usuario (HAR-36). Costos promedio por uso."""
+
+    dias: list[int]  # 1 = lunes … 7 = domingo: días con ese uso a esa hora habitual
+    duracion: int
+    kwh: float
+    costo_actual: float
+    costo_sugerido: float
+    costo_nuevo: float
+    dias_confort: list[int]
+    dias_solapa: list[int]
+
+    @property
+    def ahorro_uso(self) -> float:
+        return self.costo_actual - self.costo_nuevo
+
+    @property
+    def ahorro_mes(self) -> float:
+        return self.ahorro_uso * len(self.dias) * DIAS_POR_MES / 7
+
+
+def simular(
+    perfil: list[list[float]],
+    precios: list[float],
+    bloqueadas: set[int],
+    actual: int,
+    sugerida: int,
+    nueva: int,
+    dias: list[int],
+) -> Simulacion | None:
+    """Cuesta el uso que empieza a la hora `actual` (0–23) en cada día de `dias` si empezara a `nueva`.
+
+    Mismas reglas que calcular(): el uso empieza el mismo día, el ciclo completo cuenta para el
+    confort y no puede pisar otro uso del mismo aparato. None si ese uso ya no está en el perfil.
+    """
+    semana = [k for dia in perfil for k in dia]
+    usos = {inicio: kwh for inicio, kwh in sesiones(semana) if len(kwh) < 24}
+    ocupadas = {h for h, k in enumerate(semana) if k > 0}
+    encontrados, actuales, sugeridos, nuevos, confort, solapa = [], [], [], [], [], []
+    for d in sorted(set(dias)):
+        base = (d - 1) * 24
+        kwh = usos.get(base + actual)
+        if not kwh:
+            continue
+        n = len(kwh)
+        horas = _horas(base + nueva, n)
+        if horas & bloqueadas:
+            confort.append(d)
+        if horas & (ocupadas - _horas(base + actual, n)):
+            solapa.append(d)
+        encontrados.append((d, kwh))
+        actuales.append(_costo(base + actual, kwh, precios))
+        sugeridos.append(_costo(base + sugerida, kwh, precios))
+        nuevos.append(_costo(base + nueva, kwh, precios))
+    if not encontrados:
+        return None
+    usos_n = len(encontrados)
+    return Simulacion(
+        dias=[d for d, _ in encontrados],
+        duracion=max(len(k) for _, k in encontrados),
+        kwh=sum(sum(k) for _, k in encontrados) / usos_n,
+        costo_actual=sum(actuales) / usos_n,
+        costo_sugerido=sum(sugeridos) / usos_n,
+        costo_nuevo=sum(nuevos) / usos_n,
+        dias_confort=confort,
+        dias_solapa=solapa,
+    )
+
+
 def proxima(ventanas: list[Ventana], ahora: datetime) -> tuple[Ventana, datetime]:
     """La primera ventana que empieza a partir de ahora."""
     lunes = (ahora - timedelta(days=ahora.weekday())).replace(hour=0, minute=0, second=0, microsecond=0)

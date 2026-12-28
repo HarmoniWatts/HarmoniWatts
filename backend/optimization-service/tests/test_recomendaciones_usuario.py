@@ -1,18 +1,24 @@
-"""Rutas del usuario sobre sus recomendaciones: listar, decidir, lote, historial, propiedad y CORS."""
+"""Rutas del usuario sobre sus recomendaciones: listar, decidir, lote, historial, simulación (HAR-36),
+ahorro acumulado (HAR-18), propiedad y CORS."""
 from datetime import date, datetime, time
 from decimal import Decimal
 from types import SimpleNamespace
 
 import httpx
 import pytest
+from fastapi import Depends
 from fastapi.testclient import TestClient
 
 from app.api import deps
 from app.config import settings
 from app.domain.alcance import Alcance
 from app.main import app
+from app.clients.tariff_client import TariffClient
+from app.clients.user_client import UserClient
+from app.services.ahorro_service import AhorroService
 from app.services.decisiones_service import DecisionesService
 from app.services.recomendaciones_service import RecomendacionesService
+from app.services.simulacion_service import SimulacionService
 
 HOY = date(2026, 12, 14)
 AUTH = {"Authorization": "Bearer abc"}
@@ -31,8 +37,28 @@ def ventana(electro=1, posicion=1):
     return SimpleNamespace(
         id_electro=electro, nombre_electro="Calentador", hora_actual=time(19), hora_inicio=time(23),
         hora_fin=time(0), fecha_calculo=HOY, ahorro_cop=Decimal("15.30"), ahorro_mensual_cop=Decimal("466.20"),
-        ahorro_pct=Decimal("31.5"), posicion=posicion,
+        ahorro_pct=Decimal("31.5"), posicion=posicion, dias_semana=[1, 2], kwh_estimado=Decimal("1.0"),
     )
+
+
+# Valle 23–03 (500), punta 18–21 (1000), resto 700. Confort: lunes 21:00–22:00.
+PRECIOS = [500.0 if h == 23 or h < 4 else 1000.0 if 18 <= h < 22 else 700.0 for h in range(24)]
+BLOQUES = [{"tipo": "NO_INTERRUPCION", "dias": [1], "horaInicio": "21:00", "horaFin": "22:00"}]
+
+
+def perfil(*usos):
+    """usos: (día 1–7, hora, horas) con 1 kWh por hora."""
+    p = [[0.0] * 24 for _ in range(7)]
+    for dia, hora, horas in usos:
+        for i in range(horas):
+            p[dia - 1][hora + i] = 1.0
+    return p
+
+
+ELECTROS = [
+    {"id": 1, "activo": True, "perfilSemanal": perfil((1, 19, 1), (2, 19, 1), (1, 8, 1))},
+    {"id": 2, "activo": True, "perfilSemanal": perfil((1, 19, 2))},
+]
 
 
 class Repo:
@@ -52,14 +78,25 @@ class Repo:
         d = SimpleNamespace(
             id_decision=100 + r.id_recomendacion, id_recomendacion=r.id_recomendacion, decision=decision,
             fecha_decision=datetime(2026, 12, 14, 15), hora_ajustada=campos.get("hora_ajustada"),
-            motivo_rechazo=campos.get("motivo_rechazo"), valor_ajustado_ahorro=None, feedback_usuario=None,
-            calificacion=None, alternativas_descartadas=None, restricciones_aplicadas=None, modelo_usado=None,
+            motivo_rechazo=campos.get("motivo_rechazo"), valor_ajustado_ahorro=campos.get("valor_ajustado_ahorro"),
+            feedback_usuario=None, calificacion=None, alternativas_descartadas=None,
+            restricciones_aplicadas=campos.get("restricciones_aplicadas"), modelo_usado=campos.get("modelo_usado"),
         )
         self.decisiones[r.id_recomendacion] = d
         return d
 
     def listar_decisiones(self, alcance):
         return [d for i, d in self.decisiones.items() if alcance.incluye(self.recos[i])]
+
+    def get_ventana(self, r):
+        return ventana(r.id_electro)
+
+    def decisiones_del_periodo(self, alcance, desde, hasta):
+        return [
+            (d, self.recos[i], ventana(self.recos[i].id_electro))
+            for i, d in self.decisiones.items()
+            if alcance.incluye(self.recos[i])
+        ]
 
     def listar_recomendaciones_vivienda(self, id_vivienda, fecha, estado=None):
         return [
@@ -96,10 +133,22 @@ class Registro:
 
 
 def vivienda_api(req):
-    """vivienda-api: el usuario del token «abc» tiene solo la vivienda 14."""
+    """vivienda-api, electrodomesticos-api y tariff-service. El usuario «abc» tiene solo la vivienda 14."""
+    ruta = req.url.path
+    if ruta.startswith("/api/v1/tariff/ubicacion/tarifa"):
+        return httpx.Response(200, json={"precios": [{"hora": h + 1, "precio": p} for h, p in enumerate(PRECIOS)]})
+    vivienda = {"id": 14, "idZona": 1, "codMercado": "MER", "estrato": 3}
+    if ruta.startswith("/api/v1/internal/"):
+        if ruta == "/api/v1/internal/viviendas":
+            return httpx.Response(200, json=[{"vivienda": vivienda, "bloques": BLOQUES}])
+        return httpx.Response(200, json={"electrodomesticos": ELECTROS})
     if req.headers.get("authorization") != "Bearer abc":
         return httpx.Response(401)
-    return httpx.Response(200, json=[{"id": 14}])
+    if ruta.endswith("/confort"):
+        return httpx.Response(200, json={"bloques": BLOQUES})
+    if ruta.endswith("/estimacion"):
+        return httpx.Response(200, json={"electrodomesticos": ELECTROS})
+    return httpx.Response(200, json=[vivienda])
 
 
 @pytest.fixture
@@ -109,6 +158,9 @@ def entorno():
         transport=httpx.MockTransport(vivienda_api))
     app.dependency_overrides[deps.get_decisiones_service] = lambda: DecisionesService(repo, registro, registro)
     app.dependency_overrides[deps.get_recomendaciones_service] = lambda: RecomendacionesService(repo)
+    app.dependency_overrides[deps.get_simulacion_service] = lambda http=Depends(deps.get_http_client): (
+        SimulacionService(repo, UserClient(http), TariffClient(http)))
+    app.dependency_overrides[deps.get_ahorro_service] = lambda: AhorroService(repo)
     yield TestClient(app), repo, registro
     app.dependency_overrides.clear()
 
@@ -154,8 +206,8 @@ def test_rechazar_con_motivo_y_ajustar_con_hora(entorno):
     assert r.status_code == 200 and repo.recos[1].estado == "descartada"
     assert repo.decisiones[1].motivo_rechazo == "Estoy fuera"
     assert c.post(f"{BASE}/14/recomendaciones/2/ajustar", params={"hora": "25:00"}, headers=AUTH).status_code == 422
-    r = c.post(f"{BASE}/14/recomendaciones/2/ajustar", params={"hora": "21:30"}, headers=AUTH)
-    assert r.status_code == 200 and repo.decisiones[2].hora_ajustada == time(21, 30)
+    r = c.post(f"{BASE}/14/recomendaciones/2/ajustar", params={"hora": "22:30"}, headers=AUTH)
+    assert r.status_code == 200 and repo.decisiones[2].hora_ajustada == time(22, 30)
 
 
 def test_lote_informa_cada_recomendacion(entorno):
@@ -168,13 +220,12 @@ def test_lote_informa_cada_recomendacion(entorno):
 
 def test_historial_y_simulacion_de_la_vivienda(entorno):
     c, *_ = entorno
-    c.post(f"{BASE}/14/recomendaciones/2/ajustar", params={"hora": "21:00"}, headers=AUTH)
+    c.post(f"{BASE}/14/recomendaciones/2/ajustar", params={"hora": "22:00"}, headers=AUTH)
     hist = c.get(f"{BASE}/14/decisiones", headers=AUTH).json()
-    assert [(d["id_recomendacion"], d["decision"], d["hora_ajustada"]) for d in hist] == [(2, "ajustar", "21:00")]
+    assert [(d["id_recomendacion"], d["decision"], d["hora_ajustada"]) for d in hist] == [(2, "ajustar", "22:00")]
+    assert hist[0]["valor_ajustado_ahorro"] == 800  # 19–21 en punta (2000) → 22–24 (700 + 500)
     lista = c.get(f"{BASE}/14/recomendaciones", params={"estado": "aplicada"}, headers=AUTH).json()
-    assert [x["id_recomendacion"] for x in lista] == [2] and lista[0]["decision"]["hora_ajustada"] == "21:00"
-    sim = c.get(f"{BASE}/14/recomendaciones/1/simulacion", params={"hora": "04:00"}, headers=AUTH).json()
-    assert sim["valida"] is True
+    assert [x["id_recomendacion"] for x in lista] == [2] and lista[0]["decision"]["hora_ajustada"] == "22:00"
 
 
 def test_cors_permite_post_desde_el_frontend(entorno):
@@ -207,3 +258,69 @@ def test_alcance():
     r = reco(1)
     assert Alcance.vivienda(14).incluye(r) and not Alcance.vivienda(15).incluye(r)
     assert Alcance.contrato("C-1", "ENERTOTAL").incluye(r) and not Alcance.contrato("C-1", "OTRA").incluye(r)
+
+
+def test_simulacion_calcula_el_costo_real_a_la_hora_elegida(entorno):
+    c, *_ = entorno
+    sim = c.get(f"{BASE}/14/recomendaciones/1/simulacion", params={"hora": "04:00"}, headers=AUTH).json()
+    assert sim["calculada"] is True and sim["valida"] is True and sim["restricciones_aplicadas"] == []
+    assert sim["dias"] == [1, 2] and sim["hora_actual"] == "19:00" and sim["hora_sugerida"] == "23:00"
+    assert (sim["costo_actual_cop"], sim["costo_sugerido_cop"], sim["costo_simulado_cop"]) == (1000, 500, 700)
+    assert sim["ahorro_uso_cop"] == 300 and sim["diferencia_vs_sugerida_cop"] == 200
+    assert sim["ahorro_mensual_cop"] == round(300 * 2 * 30.4375 / 7, 2)
+    assert sim["kwh_uso"] == 1 and sim["duracion_horas"] == 1
+
+
+def test_simulacion_detecta_confort_y_otro_uso(entorno):
+    c, *_ = entorno
+    sim = c.get(f"{BASE}/14/recomendaciones/1/simulacion", params={"hora": "21:00"}, headers=AUTH).json()
+    assert sim["valida"] is False and sim["dias_en_confort"] == [1]
+    assert sim["restricciones_aplicadas"] == ["CONFORT", "SIN_AHORRO"]
+    sim = c.get(f"{BASE}/14/recomendaciones/1/simulacion", params={"hora": "08:00"}, headers=AUTH).json()
+    assert sim["valida"] is False and sim["dias_con_otro_uso"] == [1]  # el lunes ya se usa a las 8
+    assert "SOLAPA_USO" in sim["restricciones_aplicadas"]
+    assert c.get(f"{BASE}/14/recomendaciones/1/simulacion", params={"hora": "7:00"}, headers=AUTH).status_code == 422
+    assert c.get(f"{BASE}/14/recomendaciones/3/simulacion", params={"hora": "04:00"}, headers=AUTH).status_code == 404
+
+
+def test_ajustar_rechaza_horas_en_confort_y_guarda_el_ahorro_real(entorno):
+    c, repo, _ = entorno
+    r = c.post(f"{BASE}/14/recomendaciones/1/ajustar", params={"hora": "21:00"}, headers=AUTH)
+    assert r.status_code == 422 and "confort (lunes)" in r.json()["detail"]
+    assert repo.recos[1].estado == "pendiente"
+    r = c.post(f"{BASE}/14/recomendaciones/1/ajustar", params={"hora": "04:00"}, headers=AUTH)
+    assert r.status_code == 200
+    d = repo.decisiones[1]
+    assert d.valor_ajustado_ahorro == Decimal("300.0") and d.restricciones_aplicadas == []
+
+
+def test_ahorro_acumulado_suma_aceptadas_y_ajustadas(entorno):
+    c, *_ = entorno
+    c.post(f"{BASE}/14/recomendaciones/1/aceptar", headers=AUTH)
+    c.post(f"{BASE}/14/recomendaciones/2/ajustar", params={"hora": "22:00"}, headers=AUTH)
+    a = c.get(f"{BASE}/14/ahorro", headers=AUTH).json()
+    assert a["ahorro_total_cop"] == 920.5  # 120.50 de la recomendación + 800 simulados del ajuste
+    assert a["usos_optimizados"] == 2 and a["kwh_desplazados"] == 2.0
+    assert a["decisiones"] == {"aceptadas": 1, "ajustadas": 1, "rechazadas": 0}
+    assert a["por_mes"] == [{"mes": "2026-12", "ahorro_cop": 920.5, "usos": 2}]
+    assert [e["id_electro"] for e in a["por_electro"]] == [2, 1]
+    assert c.get(f"{BASE}/20/ahorro", headers=AUTH).status_code == 404
+
+
+def test_ahorro_y_simulacion_por_contrato_con_token_de_servicio(entorno, monkeypatch):
+    c, *_ = entorno
+    monkeypatch.setattr(settings, "HW_SERVICE_TOKEN", "secreto")
+    h = {"X-Service-Token": "secreto"}
+    sim = c.get("/api/v1/optimization/recomendaciones/C-1/ENERTOTAL/1/simulacion", params={"hora": "04:00"},
+                headers=h).json()
+    assert sim["calculada"] is True and sim["ahorro_uso_cop"] == 300
+    c.post("/api/v1/optimization/recomendaciones/C-1/ENERTOTAL/1/rechazar", headers=h)
+    a = c.get("/api/v1/optimization/decisiones/C-1/ENERTOTAL/ahorro", headers=h).json()
+    assert a["ahorro_total_cop"] == 0 and a["decisiones"]["rechazadas"] == 1
+
+
+async def test_sin_ventana_la_simulacion_no_inventa_cifras():
+    repo = Repo(reco(1))
+    repo.get_ventana = lambda r: None
+    sim = await SimulacionService(repo, None, None).simular(Alcance.vivienda(14), 1, "04:00")
+    assert sim["calculada"] is False and sim["valida"] is True and sim["restricciones_aplicadas"] == ["SIN_USO"]

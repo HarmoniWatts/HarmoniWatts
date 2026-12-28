@@ -18,6 +18,8 @@ from app.services.cargas_service import CargasService
 from app.services.recomendaciones_service import RecomendacionesService
 from app.services.plan_service import PlanService
 from app.services.decisiones_service import DecisionesService
+from app.services.simulacion_service import SimulacionService
+from app.services.ahorro_service import AhorroService
 from app.events.publisher import EventPublisher
 
 
@@ -90,3 +92,16 @@ def get_plan_service(db: Session = Depends(get_db), mongo: MongoRepo = Depends(g
 
 def get_decisiones_service(db: Session = Depends(get_db), mongo: MongoRepo = Depends(get_mongo_repo)) -> DecisionesService:
     return DecisionesService(OptimizationRepo(db, mongo), mongo, EventPublisher())
+
+
+def get_simulacion_service(
+    db: Session = Depends(get_db),
+    mongo: MongoRepo = Depends(get_mongo_repo),
+    http: HTTPClient = Depends(get_http_client),
+) -> SimulacionService:
+    """HAR-36: necesita la tarifa, el confort y el perfil del aparato, además de la recomendación."""
+    return SimulacionService(OptimizationRepo(db, mongo), UserClient(http), TariffClient(http))
+
+
+def get_ahorro_service(db: Session = Depends(get_db), mongo: MongoRepo = Depends(get_mongo_repo)) -> AhorroService:
+    return AhorroService(OptimizationRepo(db, mongo))
