@@ -6,6 +6,7 @@ import { ViviendaSelectorComponent } from '../vivienda/vivienda-selector.compone
 import { OportunidadesService } from './oportunidades.service';
 import { RecomendacionesHoyComponent } from './recomendaciones-hoy.component';
 import { HistorialDecisionesComponent } from './historial-decisiones.component';
+import { PeriodosCriticosComponent } from './periodos-criticos.component';
 import { RecomendacionesService } from './recomendaciones.service';
 import type { AhorroAcumulado } from './recomendaciones-guardadas.util';
 import { resumenAhorro } from './recomendaciones-guardadas.util';
@@ -16,7 +17,7 @@ import { cop, etiquetaCuando, etiquetaMes, etiquetaVentana, MOTIVO_LABEL } from 
 @Component({
   selector: 'app-recomendaciones-page',
   standalone: true,
-  imports: [RouterLink, ViviendaSelectorComponent, RecomendacionesHoyComponent, HistorialDecisionesComponent],
+  imports: [RouterLink, ViviendaSelectorComponent, RecomendacionesHoyComponent, HistorialDecisionesComponent, PeriodosCriticosComponent],
   templateUrl: './recomendaciones-page.component.html',
   styleUrl: './recomendaciones-page.component.css',
 })

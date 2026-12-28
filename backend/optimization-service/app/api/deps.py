@@ -78,6 +78,11 @@ def get_periodos_service(db: Session = Depends(get_db), mongo: MongoRepo = Depen
     return PeriodosService(UserClient(http), TariffClient(http), OptimizationRepo(db, mongo), mongo)
 
 
+def get_periodos_usuario_service(http: HTTPClient = Depends(get_http_client)) -> PeriodosService:
+    """HAR-30 para el usuario: solo la tarifa de la ubicación de su vivienda, sin base de datos."""
+    return PeriodosService(UserClient(http), TariffClient(http))
+
+
 def get_cargas_service(db: Session = Depends(get_db), mongo: MongoRepo = Depends(get_mongo_repo)) -> CargasService:
     return CargasService(UserClient(HTTPClient()), OptimizationRepo(db, mongo))
 

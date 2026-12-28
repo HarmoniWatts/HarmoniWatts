@@ -1,0 +1,40 @@
+@if (datos(); as d) {
+  @if (d.disponible && d.periodos.length) {
+    <section class="pc-card" aria-labelledby="pc-titulo">
+      <h2 id="pc-titulo" class="pc-title">Horas caras de hoy</h2>
+      <p class="pc-sub">En estas franjas la energía cuesta más. Evita encender electrodomésticos que puedas usar en otro momento.</p>
+
+      @if (actual(); as a) {
+        <p class="pc-ahora" role="status">
+          <strong>Ahora mismo estás en una hora cara</strong> · hasta las {{ a.horaFin }}. Si puedes, espera para usar tus electrodomésticos.
+        </p>
+      }
+
+      <ul class="pc-franjas">
+        @for (p of d.periodos; track p.horaInicio) {
+          <li class="pc-franja" [class.pc-franja--ahora]="actual() === p">
+            <strong>{{ textoFranja(p) }}</strong>
+            <span>{{ cop(p.precioPromedio) }}/kWh · {{ textoSobrecosto(p) }}</span>
+          </li>
+        }
+      </ul>
+
+      @if (barras().length) {
+        <div class="pc-grafico" role="img" [attr.aria-label]="'Precio por hora de hoy; las horas caras van resaltadas'">
+          @for (b of barras(); track b.hora) {
+            <div
+              class="pc-barra"
+              [class.pc-barra--critica]="b.critica"
+              [class.pc-barra--ahora]="b.hora === hora()"
+              [style.height.%]="b.pct"
+              [attr.title]="b.hora + ':00 · ' + cop(b.precio) + '/kWh'"
+            ></div>
+          }
+        </div>
+        <div class="pc-eje" aria-hidden="true"><span>0 h</span><span>6 h</span><span>12 h</span><span>18 h</span><span>23 h</span></div>
+      }
+    </section>
+  }
+} @else if (error()) {
+  <p class="pc-error" role="alert">No se pudieron cargar las horas caras de hoy.</p>
+}
