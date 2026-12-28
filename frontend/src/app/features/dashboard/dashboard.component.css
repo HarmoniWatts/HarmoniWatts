@@ -223,11 +223,6 @@
   width: auto;
 }
 
-.dash-nav-spacer {
-  flex: 1;
-  min-height: 24px;
-}
-
 .dash-sidebar-foot {
   border-top: 1px solid var(--color-border);
   padding: 0.65rem;
