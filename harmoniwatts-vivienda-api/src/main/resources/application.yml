@@ -21,6 +21,9 @@ harmoniwatts:
     issuer-uri: ${KEYCLOAK_ISSUER_URI:http://localhost:8080/realms/harmoniwatts}
     # Desde el host/JAR: localhost. En Docker: http://keycloak:8080/realms/.../protocol/openid-connect/certs
     jwk-set-uri: ${KEYCLOAK_JWK_SET_URI:http://localhost:8080/realms/harmoniwatts/protocol/openid-connect/certs}
+  internal:
+    # Token compartido de /api/v1/internal/** (cabecera X-Service-Token). Vacío = rechaza todo.
+    service-token: ${HW_SERVICE_TOKEN:}
 
 management:
   endpoints:

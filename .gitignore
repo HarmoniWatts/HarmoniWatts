@@ -1,14 +1,13 @@
-# Variables de entorno con secretos (nunca versionar)
+# =========================
+# Variables de entorno
+# =========================
 .env
 .env.local
 .env.*.local
 
-# Python
-**/__pycache__/
-*.py[cod]
-*$py.class
-
+# =========================
 # Dependencias y builds
+# =========================
 node_modules/
 frontend/.angular/
 dist/
@@ -17,14 +16,103 @@ build/
 *.jar
 *.war
 
+# =========================
+# Python
+# =========================
+**/__pycache__/
+*.py[cod]
+*$py.class
+*.pyd
+
+.pytest_cache/
+.mypy_cache/
+.ruff_cache/
+
+venv/
+.venv/
+env/
+
+# =========================
+# Modelos Machine Learning
+# =========================
+*.pkl
+*.joblib
+*.h5
+*.keras
+*.onnx
+*.pt
+*.pth
+# Excepción: modelo de predicción en producción (MLflow, ~10 MB), va dentro de la imagen
+!backend/prediction-service/app/model/python_model.pkl
+!backend/prediction-service/app/model/artifacts/*.joblib
+!backend/prediction-service/app/model/artifacts/*.pt
+
+# =========================
+# Datasets y archivos masivos
+# =========================
+*.parquet
+*.feather
+
+# prediction-service: modelos entrenados y datasets (se montan como volumen)
+backend/prediction-service/model/*
+backend/prediction-service/data/*
+!backend/prediction-service/model/.gitkeep
+!backend/prediction-service/data/.gitkeep
+
+# =========================
+# Logs y temporales
+# =========================
+*.log
+tmp/
+temp/
+
+# =========================
 # IDEs y OS
+# =========================
 .idea/
 .vscode/
 *.swp
 .DS_Store
 Thumbs.db
 
-# Logs y temporales
-*.log
-tmp/
-temp/
+# =========================
+# Archivos de extracción (tariff-service)
+# =========================
+backend/tariff-service/**/*.pdf
+backend/tariff-service/**/*.csv
+downloads/
+output/
+cache/
+
+# =========================
+# Mongo / Data dumps
+# =========================
+*.bson
+*.archive
+dump/
+
+# Snapshots de datos (pg_dump / mongodump) — compartir por ZIP, no por git
+docker/snapshots/postgres/*.dump
+docker/snapshots/mongo/harmoniwatts/
+docker/snapshots/MANIFEST.txt
+harmoniwatts-snapshots-*.zip
+
+# Respaldos locales de BD
+docker/backups/
+
+# =========================
+# Documentación temporal
+# =========================
+*.borrador
+*-borrador.*
+
+# Overlay temporal que genera k8s/deploy.sh
+k8s/.generated/
+
+# Compilados e IDE
+*.pyc
+**/bin/
+.classpath
+.project
+.settings/
+.claude/

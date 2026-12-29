@@ -14,6 +14,7 @@ import {
 
 import { routes } from './app.routes';
 import { environment } from '../environments/environment';
+import { readStoredKeycloakTokens } from './core/auth/keycloak-direct-grant.util';
 
 function escapeRegExp(value: string): string {
   return value.replace(/[.*+?^${}()|[\]\\]/g, '\\$&');
@@ -53,6 +54,26 @@ const electrodomesticosBearerCondition = electroBase
     })
   : null;
 
+/** insights-service lee con el token del usuario los horarios de confort de su vivienda (HAR-4). */
+const insightsBase = (environment.dashboardInsightsBaseUrl ?? '').replace(/\/$/, '');
+const insightsBearerCondition =
+  insightsBase && insightsBase !== apiBase
+    ? createInterceptorCondition<IncludeBearerTokenCondition>({
+        urlPattern: new RegExp(`^${escapeRegExp(insightsBase)}(/.*)?$`, 'i'),
+        bearerPrefix: 'Bearer',
+      })
+    : null;
+
+/** optimization-service reenvía el token a las APIs de vivienda y electrodomésticos (HAR-29). */
+const optimizationBase = (environment.optimizationApiBaseUrl ?? '').replace(/\/$/, '');
+const optimizationBearerCondition =
+  optimizationBase && optimizationBase !== apiBase
+    ? createInterceptorCondition<IncludeBearerTokenCondition>({
+        urlPattern: new RegExp(`^${escapeRegExp(optimizationBase)}(/.*)?$`, 'i'),
+        bearerPrefix: 'Bearer',
+      })
+    : null;
+
 const harmoniRegBase = (environment.harmoniRegisterBaseUrl ?? '').replace(/\/$/, '');
 const harmoniRegisterBearerCondition =
   harmoniRegBase && harmoniRegBase !== apiBase
@@ -74,6 +95,8 @@ export const appConfig: ApplicationConfig = {
         apiBearerCondition,
         ...(viviendaBearerCondition ? [viviendaBearerCondition] : []),
         ...(electrodomesticosBearerCondition ? [electrodomesticosBearerCondition] : []),
+        ...(insightsBearerCondition ? [insightsBearerCondition] : []),
+        ...(optimizationBearerCondition ? [optimizationBearerCondition] : []),
         ...(harmoniRegisterBearerCondition ? [harmoniRegisterBearerCondition] : []),
       ],
     },
@@ -91,6 +114,20 @@ export const appConfig: ApplicationConfig = {
         // Sin silentCheckSsoRedirectUri para evitar iframe y error CSP "frame-ancestors 'self'".
         // Keycloak hará redirect completo si necesita comprobar sesión.
         pkceMethod: 'S256',
+        // Rehidratación de sesión tras F5: si la pestaña tiene tokens persistidos
+        // del flujo Direct Grant, los pasamos a `init()`. Keycloak validará el
+        // access token y, si está expirado, intentará refrescarlo con el refresh
+        // token. Si el refresh ya no es válido, queda no-autenticado y el guard
+        // mandará al login del SPA (sin saltar a la página de Keycloak).
+        ...(() => {
+          const stored = readStoredKeycloakTokens();
+          if (!stored) return {};
+          return {
+            token: stored.access_token,
+            refreshToken: stored.refresh_token,
+            ...(stored.id_token ? { idToken: stored.id_token } : {}),
+          };
+        })(),
       },
       features: [
         withAutoRefreshToken({

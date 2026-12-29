@@ -101,11 +101,13 @@ CREATE TABLE Electrodomestico (
     marca_otro VARCHAR(100),
     nombre VARCHAR(100) NOT NULL,
     tipo VARCHAR(50) NOT NULL,
-    potencia_w INTEGER NOT NULL,
+    consumo_kwh_dia NUMERIC(10,4) NOT NULL,
     es_desplazable BOOLEAN DEFAULT FALSE,
     uso_semanal INTEGER,
     horario_habitual TIME,
     activo BOOLEAN DEFAULT TRUE,
+    potencia_w NUMERIC(10,2),
+    consumo_ajustado_kwh_mes NUMERIC(10,3),
     CONSTRAINT fk_electro_vivienda FOREIGN KEY (id_vivienda) REFERENCES Vivienda(id_vivienda) ON DELETE CASCADE
 );
 
@@ -114,6 +116,7 @@ COMMENT ON COLUMN Electrodomestico.id_tipo_predefinido IS 'FK al catálogo; codi
 COMMENT ON COLUMN Electrodomestico.id_marca_predefinida IS 'FK marca; si es «Otro», usar marca_otro';
 COMMENT ON COLUMN Electrodomestico.marca_otro IS 'Texto libre si la marca elegida es «Otro»';
 COMMENT ON COLUMN Electrodomestico.tipo IS 'Redundante: mismo codigo del tipo predefinido (consultas legadas)';
+COMMENT ON COLUMN Electrodomestico.consumo_kwh_dia IS 'Consumo energético promedio diario en kWh (para dashboard)';
 COMMENT ON COLUMN Electrodomestico.es_desplazable IS 'Indica si el electrodoméstico puede moverse a otra hora';
 COMMENT ON COLUMN Electrodomestico.uso_semanal IS 'Veces por semana que se usa (estimado)';
 COMMENT ON COLUMN Electrodomestico.horario_habitual IS 'Horario preferente o típico de uso (TIME, opcional)';
@@ -122,6 +125,20 @@ CREATE INDEX idx_electro_vivienda ON Electrodomestico(id_vivienda);
 CREATE INDEX idx_electro_activo ON Electrodomestico(activo);
 CREATE INDEX idx_electro_tipo_pre ON Electrodomestico(id_tipo_predefinido);
 CREATE INDEX idx_electro_marca_pre ON Electrodomestico(id_marca_predefinida);
+
+-- =====================================================
+-- TABLA: ELECTRODOMESTICO_HORARIO (HAR-20)
+-- =====================================================
+CREATE TABLE electrodomestico_horario (
+    id_horario BIGSERIAL PRIMARY KEY,
+    id_electro BIGINT NOT NULL REFERENCES Electrodomestico(id_electro) ON DELETE CASCADE,
+    dia_semana SMALLINT NOT NULL CHECK (dia_semana BETWEEN 1 AND 7),
+    hora_inicio TIME NOT NULL,
+    hora_fin TIME NOT NULL
+);
+
+COMMENT ON TABLE electrodomestico_horario IS 'Franjas de uso por día (1=lunes…7=domingo); hora_fin <= hora_inicio cruza medianoche';
+CREATE INDEX idx_electro_horario_electro ON electrodomestico_horario(id_electro);
 
 -- =====================================================
 -- TABLA: PREFERENCIACONFORT
@@ -146,16 +163,20 @@ COMMENT ON COLUMN PreferenciaConfort.modo_automatizacion IS 'true=automático, f
 CREATE TABLE HorarioNoInterrupcion (
     id_horario BIGSERIAL PRIMARY KEY,
     id_vivienda BIGINT NOT NULL,
+    tipo VARCHAR(20) NOT NULL DEFAULT 'NO_INTERRUPCION',
     dia_semana INTEGER,
     hora_inicio TIME NOT NULL,
     hora_fin TIME NOT NULL,
     activo BOOLEAN DEFAULT TRUE,
     CONSTRAINT fk_horario_vivienda FOREIGN KEY (id_vivienda) REFERENCES Vivienda(id_vivienda) ON DELETE CASCADE,
-    CONSTRAINT chk_dia_semana CHECK (dia_semana BETWEEN 1 AND 7)
+    CONSTRAINT chk_dia_semana CHECK (dia_semana BETWEEN 1 AND 7),
+    CONSTRAINT chk_horario_tipo CHECK (tipo IN ('NO_INTERRUPCION', 'FUERA_CASA'))
 );
 
 COMMENT ON TABLE HorarioNoInterrupcion IS 'Bloques horarios restringidos donde no se debe interrumpir';
 COMMENT ON COLUMN HorarioNoInterrupcion.dia_semana IS '1=lunes, 7=domingo';
+COMMENT ON COLUMN HorarioNoInterrupcion.tipo IS 'NO_INTERRUPCION: sin notificaciones; FUERA_CASA: nadie en la vivienda (HAR-4)';
+COMMENT ON COLUMN HorarioNoInterrupcion.hora_fin IS 'Si es menor que hora_inicio cruza la medianoche; 00:00 a 00:00 = todo el día';
 
 CREATE INDEX idx_horario_vivienda ON HorarioNoInterrupcion(id_vivienda);
 

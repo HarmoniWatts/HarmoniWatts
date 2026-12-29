@@ -1,20 +1,34 @@
-﻿      @if (loadError()) {
+      @if (loadError()) {
         <div class="dash-banner dash-banner-error" role="alert">{{ loadError() }}</div>
       }
 
-      <div class="dash-toolbar">
-        <label class="dash-date-label">
-          <span>Fecha</span>
-          <input
-            class="dash-date-input"
-            type="date"
-            [value]="selectedDate()"
-            (change)="onDateChange(($any($event.target).value))"
-          />
-        </label>
-        <button type="button" class="dash-btn-ghost" (click)="reload()" [disabled]="loading()">Actualizar</button>
-      </div>
+      <section class="dash-filters" aria-label="Filtros del dashboard">
+        <app-vivienda-selector>
+          @if (tariffNote()) {
+            <span vsChip class="dash-filters-note">
+              <svg viewBox="0 0 24 24" aria-hidden="true"><circle cx="12" cy="12" r="9" /><line x1="12" y1="11" x2="12" y2="16" /><line x1="12" y1="8" x2="12.01" y2="8" /></svg>
+              {{ tariffNote() }}
+            </span>
+          }
+        </app-vivienda-selector>
+        <app-fecha-filtro [fecha]="selectedDate()" [max]="hoy" (fechaChange)="onDateChange($event)" />
+        <button type="button" class="dash-refresh" (click)="reload()" [disabled]="loading()">
+          <svg class="dash-refresh-icon" [class.dash-refresh-spin]="loading()" viewBox="0 0 24 24" aria-hidden="true">
+            <polyline points="23 4 23 10 17 10" />
+            <polyline points="1 20 1 14 7 14" />
+            <path d="M3.5 9a9 9 0 0 1 14.85-3.36L23 10M1 14l4.64 4.36A9 9 0 0 0 20.5 15" />
+          </svg>
+          <span>{{ loading() ? 'Actualizando…' : 'Actualizar' }}</span>
+        </button>
+      </section>
 
+      @if (avisoConsumo(); as aviso) {
+        <section class="dash-card dash-empty" role="status">
+          <h2 class="dash-empty-title">Sin consumos para mostrar</h2>
+          <p class="dash-muted">{{ aviso.texto }}</p>
+          <a class="dash-btn-ghost dash-empty-link" routerLink="/mi-vivienda">{{ aviso.enlace }}</a>
+        </section>
+      } @else {
       <div class="dash-kpi-grid">
         <article class="dash-card dash-kpi">
           <div class="dash-kpi-head">
@@ -56,7 +70,7 @@
 
         <article class="dash-card dash-kpi">
           <div class="dash-kpi-head">
-            <div class="dash-kpi-title">Costo Estimado</div>
+            <div class="dash-kpi-title">Costo Estimado <app-info-tip [termino]="g.costoEstimado" /></div>
             <div class="dash-kpi-ic dash-kpi-ic-amber">
               <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2">
                 <line x1="12" y1="1" x2="12" y2="23" />
@@ -64,12 +78,19 @@
               </svg>
             </div>
           </div>
-          @if (summary) {
+          @if (summary && tariffAvailable()) {
             <div class="dash-kpi-value dash-text-amber">{{ formatCop(summary.estimatedCostTodayCop) }}</div>
             <div class="dash-kpi-sub">
-              Tarifa actual: {{ summary.currentTariffSlot.label }} ·
+              {{ isToday() ? 'Tarifa actual' : 'Tarifa a las ' + referenceHour + ':00' }}: {{ summary.currentTariffSlot.label }} ·
               {{ summary.currentTariffSlot.energyPriceCopPerKwh | number: '1.0-0' }} COP/kWh
+              <app-info-tip [termino]="g.tarifaActual" />
+              @if (tariffEstimated()) {
+                <span class="dash-tag-estimada">Tarifa estimada <app-info-tip [termino]="g.tarifaEstimada" /></span>
+              }
             </div>
+          } @else if (summary) {
+            <div class="dash-kpi-value dash-kpi-value-muted">—</div>
+            <div class="dash-kpi-sub">Sin tarifa publicada para esta fecha</div>
           } @else {
             <div class="dash-skeleton dash-skeleton-lg"></div>
             <div class="dash-skeleton dash-skeleton-sm"></div>
@@ -92,7 +113,14 @@
           </div>
           @if (summary) {
             <div class="dash-kpi-value dash-text-emerald">{{ formatCop(summary.savingsAccumulatedCop) }}</div>
-            <div class="dash-kpi-sub">{{ summary.savingsPeriod.label }}</div>
+            <div class="dash-kpi-sub">
+              {{ summary.savingsPeriod.label }}
+              @if (summary.savingsSource === 'recomendaciones') {
+                · <a routerLink="/recomendaciones" class="dash-kpi-link">por tus recomendaciones aceptadas</a>
+              } @else {
+                · estimado
+              }
+            </div>
           } @else {
             <div class="dash-skeleton dash-skeleton-lg"></div>
             <div class="dash-skeleton dash-skeleton-sm"></div>
@@ -109,7 +137,10 @@
               </svg>
             </div>
           </div>
-          @if (summary) {
+          @if (summary && !tariffAvailable()) {
+            <div class="dash-kpi-value dash-kpi-value-muted">—</div>
+            <div class="dash-kpi-sub">Sin tarifa publicada</div>
+          } @else if (summary) {
             <div class="dash-kpi-value dash-text-red-lg">
               {{ summary.nextHighTariffWindow.displayHint ?? summary.nextHighTariffWindow.label }}
             </div>
@@ -126,7 +157,7 @@
       <div class="dash-content-grid">
         <div class="dash-col-left">
           <section class="dash-card dash-chart-card">
-            <h2 class="dash-section-title">Consumo vs. Predicción — Hoy</h2>
+            <h2 class="dash-section-title">Consumo vs. Predicción — {{ isToday() ? 'Hoy' : fechaCorta(selectedDate()) }}</h2>
             @if (chartVm) {
               <div class="dash-chart-legend-row">
                 <div class="dash-chart-legend-spacer" [style.width.px]="chartVm.chartPad.left"></div>
@@ -167,6 +198,24 @@
                     </clipPath>
                   </defs>
                   <g clip-path="url(#dashChartPlotClip)">
+                    @if (!tariffAvailable()) {
+                      <rect
+                        [attr.x]="chartVm.chartPad.left"
+                        [attr.y]="chartVm.chartPad.top"
+                        [attr.width]="chartVm.plotW"
+                        [attr.height]="chartVm.plotH"
+                        class="dash-chart-no-tariff"
+                      />
+                      <text
+                        [attr.x]="chartVm.chartPad.left + chartVm.plotW / 2"
+                        [attr.y]="chartVm.chartPad.top + 22"
+                        text-anchor="middle"
+                        class="dash-chart-no-tariff-text"
+                        font-size="13"
+                      >
+                        Sin tarifa publicada para esta fecha
+                      </text>
+                    }
                     @for (r of chartVm.tariffRects; track $index) {
                       <rect
                         [attr.x]="r.x"
@@ -184,7 +233,7 @@
                       [attr.y1]="chartVm.chartPad.top + (i / 5) * chartVm.plotH"
                       [attr.x2]="chartVm.chartInnerWidth - chartVm.chartPad.right"
                       [attr.y2]="chartVm.chartPad.top + (i / 5) * chartVm.plotH"
-                      stroke="#1e293b"
+                      class="dash-chart-grid-line"
                       stroke-opacity="0.85"
                       stroke-width="1"
                     />
@@ -195,7 +244,7 @@
                     text-anchor="middle"
                     dominant-baseline="middle"
                     [attr.transform]="'rotate(-90, 14,' + (chartVm.chartPad.top + chartVm.plotH / 2) + ')'"
-                    fill="#64748b"
+                    class="dash-chart-axis-text"
                     font-size="11"
                     font-weight="600"
                   >
@@ -206,9 +255,8 @@
                       [attr.x]="chartVm.chartPad.left - 6"
                       [attr.y]="t.y + 4"
                       text-anchor="end"
-                      fill="#64748b"
+                      class="dash-chart-axis-text tabular-nums"
                       font-size="11"
-                      class="tabular-nums"
                     >
                       {{ t.label }}
                     </text>
@@ -218,23 +266,26 @@
                       [attr.x]="hl.x"
                       [attr.y]="chartVm.chartHeight - 8"
                       text-anchor="middle"
-                      [attr.fill]="hl.isCurrent ? '#22d3ee' : '#64748b'"
+                      [class.dash-chart-axis-text]="!hl.isCurrent"
+                      [class.dash-chart-axis-current]="hl.isCurrent"
+                      class="tabular-nums"
                       [attr.font-size]="hl.isCurrent ? 11 : 9"
                       [attr.font-weight]="hl.isCurrent ? 700 : 400"
-                      class="tabular-nums"
                     >
                       {{ hl.hour.toString().padStart(2, '0') }}:00
                     </text>
                   }
-                  <line
-                    [attr.x1]="chartVm.currentHourX"
-                    [attr.y1]="chartVm.chartPad.top"
-                    [attr.x2]="chartVm.currentHourX"
-                    [attr.y2]="chartVm.chartHeight - chartVm.chartPad.bottom"
-                    stroke="#e2e8f0"
-                    stroke-width="1.5"
-                    opacity="0.85"
-                  />
+                  @if (chartVm.currentHourX !== null) {
+                    <line
+                      [attr.x1]="chartVm.currentHourX"
+                      [attr.y1]="chartVm.chartPad.top"
+                      [attr.x2]="chartVm.currentHourX"
+                      [attr.y2]="chartVm.chartHeight - chartVm.chartPad.bottom"
+                      class="dash-chart-now-line"
+                      stroke-width="1.5"
+                      opacity="0.85"
+                    />
+                  }
                   <g clip-path="url(#dashChartPlotClip)">
                     @if (chartVm.realAreaPath) {
                       <path [attr.d]="chartVm.realAreaPath" fill="url(#dashConsumoRealAreaGrad)" stroke="none" />
@@ -243,23 +294,21 @@
                       <path
                         [attr.d]="chartVm.predLinePath"
                         fill="none"
-                        stroke="#67e8f9"
+                        class="dash-pred-line"
                         stroke-width="2"
                         stroke-dasharray="7 6"
                         stroke-linecap="round"
                         stroke-linejoin="round"
                         opacity="0.9"
-                        class="dash-pred-line"
                       />
                     }
                     <path
                       [attr.d]="chartVm.realLinePath"
                       fill="none"
-                      stroke="#22d3ee"
+                      class="dash-real-line"
                       stroke-width="2.75"
                       stroke-linecap="round"
                       stroke-linejoin="round"
-                      class="dash-real-line"
                     />
                   </g>
                   @for (p of chartVm.realPoints; track $index) {
@@ -267,8 +316,8 @@
                       [attr.cx]="p.x"
                       [attr.cy]="p.y"
                       [attr.r]="p.isCurrent ? 5.5 : 2.25"
-                      fill="#22d3ee"
-                      [attr.stroke]="p.isCurrent ? '#0a0e14' : 'none'"
+                      class="dash-chart-dot"
+                      [class.dash-chart-dot--current]="p.isCurrent"
                       [attr.stroke-width]="p.isCurrent ? 2 : 0"
                       [attr.opacity]="p.isCurrent ? 1 : 0.45"
                       [class.dash-dot-glow]="p.isCurrent"
@@ -286,6 +335,13 @@
               }
             }
           </section>
+
+          <!-- HAR-25: predicción del modelo vs real, próximos días y confianza -->
+          <app-prediccion-card
+            [noContrato]="contratoActivo()?.noContrato ?? null"
+            [codComercializadora]="contratoActivo()?.codComercializadora ?? null"
+            [ubicacion]="ubicacionActiva()"
+          />
 
           <section class="dash-card dash-reco-card">
             <h2 class="dash-section-title">Recomendaciones IA</h2>
@@ -305,7 +361,7 @@
                         <div class="dash-reco-title">{{ rec.title }}</div>
                         <p>{{ rec.body }}</p>
                         @if (rec.estimatedSavingsCop != null) {
-                          <p class="dash-reco-save">Ahorro estimado: {{ formatCop(rec.estimatedSavingsCop) }}</p>
+                          <p class="dash-reco-save">Ahorro estimado: {{ formatCop(rec.estimatedSavingsCop) }} al mes</p>
                         }
                       </div>
                     </div>
@@ -341,7 +397,7 @@
 
         <div class="dash-col-right">
           <section class="dash-card">
-            <h2 class="dash-section-title">Franjas Horarias Activas</h2>
+            <h2 class="dash-section-title">Franjas Horarias Activas <app-info-tip [termino]="g.franjas" [alignLeft]="true" /></h2>
             @if (chart?.tariffBands?.length) {
               <div class="dash-franja-list">
                 @for (row of franjaRows(chart!); track row.band.startHour + '-' + row.band.endHour) {
@@ -372,12 +428,15 @@
                 }
               </div>
             } @else {
-              <p class="dash-muted">Sin datos de franjas.</p>
+              <p class="dash-muted">{{ tariffNote() ?? 'Sin datos de franjas.' }}</p>
             }
           </section>
 
           <section class="dash-card">
-            <h2 class="dash-section-title">Electrodomésticos de Mayor Consumo</h2>
+            <div class="dash-app-title-row">
+              <h2 class="dash-section-title">Electrodomésticos de Mayor Consumo</h2>
+              <a class="dash-app-link" routerLink="/electrodomesticos">Ver todos</a>
+            </div>
             @if (appliances?.items?.length) {
               <div class="dash-app-list">
                 @for (item of appliances!.items; track item.id) {
@@ -422,7 +481,7 @@
                       </span>
                       <span class="dash-app-name">{{ item.name }}</span>
                       @if (item.consumptionKwh != null) {
-                        <span class="dash-app-kwh">{{ item.consumptionKwh | number: '1.1-1' }} kWh</span>
+                        <span class="dash-app-kwh">{{ item.sharePercent | number: '1.0-0' }} % · {{ item.consumptionKwh | number: '1.1-1' }} kWh/mes</span>
                       }
                     </div>
                     <div class="dash-app-track">
@@ -432,11 +491,18 @@
                 }
               </div>
             } @else {
-              <p class="dash-muted">Sin datos de electrodomésticos.</p>
+              <p class="dash-muted">
+                Aún no tienes electrodomésticos en esta vivienda.
+                <a routerLink="/cuenta/electrodomesticos">Registrar electrodomésticos</a>
+              </p>
               @if (sectionError().appliances) {
                 <p class="dash-inline-err">No se pudo cargar el ranking.</p>
               }
             }
           </section>
+
+          <!-- HAR-21: últimas alertas y recomendaciones -->
+          <app-ultimas-notificaciones />
         </div>
       </div>
+      }

@@ -1,0 +1,136 @@
+<section class="rh-card" aria-labelledby="rh-titulo">
+  <div class="rh-head">
+    <h2 id="rh-titulo" class="rh-title">Recomendaciones de hoy</h2>
+    <button type="button" class="rh-link" (click)="cargar()" [disabled]="loading()">Actualizar</button>
+  </div>
+  <p class="rh-sub">
+    Qué encender, a qué hora y cuánto ahorras. Tú decides: acepta las que te sirvan, cambia la hora o rechaza las que no.
+  </p>
+
+  @if (error()) {
+    <p class="rh-msg rh-msg--error" role="alert">{{ error() }}</p>
+  }
+  @if (aviso()) {
+    <p class="rh-msg rh-msg--ok" role="status">{{ aviso() }}</p>
+  }
+  @if (loading()) {
+    <p class="rh-muted" role="status">Cargando…</p>
+  } @else {
+    @if (pendientes().length > 1) {
+      <div class="rh-lote" role="group" aria-label="Aceptar varias">
+        <label class="rh-check">
+          <input type="checkbox" [checked]="todasMarcadas()" (change)="marcarTodas($any($event.target).checked)" />
+          Seleccionar todas ({{ pendientes().length }})
+        </label>
+        <button type="button" class="rh-btn rh-btn--ok" (click)="aceptarLote()" [disabled]="!idsLote().length || ocupada() !== null">
+          {{ enLote() ? 'Aceptando…' : 'Aceptar seleccionadas (' + idsLote().length + ')' }}
+        </button>
+      </div>
+    }
+    <ul class="rh-lista">
+      @for (r of lista(); track r.id_recomendacion) {
+        <li class="rh-item" [class.rh-item--decidida]="r.estado !== 'pendiente'">
+          @if (r.estado === 'pendiente' && pendientes().length > 1) {
+            <input
+              type="checkbox"
+              class="rh-item-check"
+              [attr.aria-label]="'Seleccionar ' + (r.nombre_electro ?? 'recomendación')"
+              [checked]="seleccion().has(r.id_recomendacion)"
+              (change)="marcar(r.id_recomendacion, $any($event.target).checked)"
+            />
+          }
+          @let a = accion(r);
+          <div class="rh-cuerpo">
+            <h3 class="rh-accion">{{ a.titulo }}</h3>
+            <p class="rh-muted">{{ a.detalle }}</p>
+            <p class="rh-ahorro">{{ a.porque }}</p>
+            @if (r.decision?.motivo_rechazo) {
+              <p class="rh-muted">Motivo: {{ r.decision?.motivo_rechazo }}</p>
+            }
+          </div>
+
+          <div class="rh-acciones">
+            @if (r.estado === 'pendiente') {
+              <button type="button" class="rh-btn rh-btn--ok" (click)="aceptar(r)" [disabled]="ocupada() !== null">
+                Aceptar
+              </button>
+              <button type="button" class="rh-btn" (click)="abrirAjuste(r)" [disabled]="ocupada() !== null">
+                Cambiar hora
+              </button>
+              <button type="button" class="rh-btn" (click)="abrirRechazo(r)" [disabled]="ocupada() !== null">
+                Rechazar
+              </button>
+            } @else {
+              <span class="rh-estado" [class.rh-estado--no]="r.estado === 'descartada'">{{ etiquetaEstado(r) }}</span>
+            }
+          </div>
+
+          @if (ajustando() === r.id_recomendacion) {
+            <form class="rh-ajuste" (ngSubmit)="ajustar(r)">
+              <div class="rh-ajuste-fila">
+                <label for="rh-hora-{{ r.id_recomendacion }}">¿A qué hora prefieres usarlo?</label>
+                <select id="rh-hora-{{ r.id_recomendacion }}" name="hora" [(ngModel)]="horaAjuste" (ngModelChange)="simular(r)">
+                  @for (h of horas; track h) {
+                    <option [value]="h">{{ h }}{{ h === r.hora_inicio_sugerida ? ' (sugerida)' : h === r.hora_actual ? ' (habitual)' : '' }}</option>
+                  }
+                </select>
+              </div>
+              @if (simulando()) {
+                <p class="rh-muted" role="status">Calculando el costo a esa hora…</p>
+              } @else if (simulacion(); as sim) {
+                @if (sim.calculada) {
+                  <dl class="rh-sim">
+                    <div><dt>Costo a tu hora habitual</dt><dd>{{ cop(sim.costo_actual_cop ?? 0) }}</dd></div>
+                    <div><dt>Costo a la hora sugerida</dt><dd>{{ cop(sim.costo_sugerido_cop ?? 0) }}</dd></div>
+                    <div><dt>Costo a las {{ sim.hora }}</dt><dd>{{ cop(sim.costo_simulado_cop ?? 0) }}</dd></div>
+                    <div class="rh-sim-total" [class.rh-sim-total--neg]="(sim.ahorro_uso_cop ?? 0) < 0">
+                      <dt>Ahorro por uso</dt>
+                      <dd>{{ cop(sim.ahorro_uso_cop ?? 0) }} · {{ cop(sim.ahorro_mensual_cop ?? 0) }} al mes</dd>
+                    </div>
+                  </dl>
+                } @else {
+                  <p class="rh-muted">No se pudo calcular el ahorro a esa hora; se guardará solo el cambio de horario.</p>
+                }
+                @for (t of restricciones(sim); track t) {
+                  <p class="rh-restriccion" [class.rh-restriccion--bloquea]="!sim.valida">{{ t }}</p>
+                }
+              }
+              <div class="rh-rechazo-btns">
+                <button
+                  type="submit"
+                  class="rh-btn rh-btn--ok"
+                  [disabled]="ocupada() !== null || simulando() || !simulacion()?.valida"
+                >
+                  Aceptar a las {{ horaAjuste }}
+                </button>
+                <button type="button" class="rh-link" (click)="cancelarAjuste()">Cancelar</button>
+              </div>
+            </form>
+          }
+
+          @if (rechazando() === r.id_recomendacion) {
+            <form class="rh-rechazo" (ngSubmit)="rechazar(r)">
+              <label for="rh-motivo-{{ r.id_recomendacion }}">¿Por qué no te sirve? (opcional)</label>
+              <select id="rh-motivo-{{ r.id_recomendacion }}" name="motivo" [(ngModel)]="motivoElegido">
+                <option value="">Sin motivo</option>
+                @for (m of motivos; track m) {
+                  <option [value]="m">{{ m }}</option>
+                }
+                <option value="otro">Otro…</option>
+              </select>
+              @if (motivoElegido === 'otro') {
+                <input name="otro" maxlength="255" placeholder="Escribe el motivo" [(ngModel)]="motivoOtro" />
+              }
+              <div class="rh-rechazo-btns">
+                <button type="submit" class="rh-btn" [disabled]="ocupada() !== null">Confirmar rechazo</button>
+                <button type="button" class="rh-link" (click)="cancelarRechazo()">Cancelar</button>
+              </div>
+            </form>
+          }
+        </li>
+      } @empty {
+        <li class="rh-muted">Hoy no hay recomendaciones guardadas. Se generan cada día con tu tarifa y tus horarios.</li>
+      }
+    </ul>
+  }
+</section>

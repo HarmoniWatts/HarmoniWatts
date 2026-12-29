@@ -14,6 +14,25 @@ export const routes: Routes = [
           import('./features/dashboard/dashboard.component').then((m) => m.DashboardComponent),
       },
       {
+        path: 'tarifas',
+        loadComponent: () =>
+          import('./features/tarifas/tarifas-page.component').then((m) => m.TarifasPageComponent),
+      },
+      {
+        path: 'electrodomesticos',
+        loadComponent: () =>
+          import('./features/electrodomesticos/gestion/electrodomesticos-gestion.component').then(
+            (m) => m.ElectrodomesticosGestionComponent,
+          ),
+      },
+      {
+        path: 'recomendaciones',
+        loadComponent: () =>
+          import('./features/recomendaciones/recomendaciones-page.component').then(
+            (m) => m.RecomendacionesPageComponent,
+          ),
+      },
+      {
         path: 'cuenta',
         loadComponent: () =>
           import('./features/cuenta/cuenta-hub.component').then((m) => m.CuentaHubComponent),
@@ -29,6 +48,11 @@ export const routes: Routes = [
           import('./features/electrodomesticos/electrodomesticos-page.component').then(
             (m) => m.ElectrodomesticosPageComponent,
           ),
+      },
+      {
+        path: 'cuenta/confort',
+        loadComponent: () =>
+          import('./features/confort/confort-page.component').then((m) => m.ConfortPageComponent),
       },
       {
         path: 'perfil/editar/datos',

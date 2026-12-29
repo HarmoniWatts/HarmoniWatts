@@ -19,10 +19,13 @@ export const environment = {
   dashboardInsightsBaseUrl: 'http://localhost:7001',
   /** harmoniwatts-vivienda-api (Spring Boot — solo CRUD viviendas). */
   viviendaApiBaseUrl: 'http://localhost:8082',
+  /** harmoniwatts-tariff-service (FastAPI — tarifas por ubicación de la vivienda). */
+  tariffApiBaseUrl: 'http://localhost:8006',
   /** harmoniwatts-electrodomesticos-api (Spring Boot). */
   electrodomesticosApiBaseUrl: 'http://localhost:8083',
+  /** optimization-service (FastAPI — ventanas de oportunidad, HAR-29). */
+  optimizationApiBaseUrl: 'http://localhost:8008',
   /** ID de vivienda en los datos mock de Mongo (`BD/datos/harmoniwatts.consumos_enriquecidos.json`). */
-  defaultHouseholdId: '45754113',
   dashboardApi: {
     summaryPath: '/api/v1/dashboard/summary',
     consumptionChartPath: '/api/v1/dashboard/consumption-chart',

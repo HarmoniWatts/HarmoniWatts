@@ -1,14 +1,32 @@
 # app/repositories/consumption_repository.py
 
+from collections import defaultdict
+
 from motor.motor_asyncio import AsyncIOMotorDatabase
 from datetime import datetime, date, timedelta
 from typing import Optional, Dict, Any, List, Union
-from app.models.consumption import ConsumoEnriquecido, ConsumoTimeSeries
 from app.config import settings
 from app.core.local_calendar import utc_range_for_local_calendar_day, local_hour_from_utc_timestamp
 import structlog
 
 logger = structlog.get_logger()
+
+# Costo y precio de una lectura según el modo de la tarifa (MONOMIA o franja).
+# Los documentos anteriores a la sincronización con INELCA solo traen
+# `costo_total` / `precio_kwh`; se usan como respaldo.
+_ES_MONOMIA = {"$eq": ["$tarifa_aplicada.modo", "MONOMIA"]}
+COSTO_LECTURA = {
+    "$ifNull": [
+        {"$cond": [_ES_MONOMIA, "$tarifa_aplicada.costo_total_monomia", "$tarifa_aplicada.costo_total_franja"]},
+        "$tarifa_aplicada.costo_total",
+    ]
+}
+PRECIO_LECTURA = {
+    "$ifNull": [
+        {"$cond": [_ES_MONOMIA, "$tarifa_aplicada.precio_kwh_monomia", "$tarifa_aplicada.precio_kwh_franja"]},
+        "$tarifa_aplicada.precio_kwh",
+    ]
+}
 
 
 class ConsumptionRepository:
@@ -23,17 +41,17 @@ class ConsumptionRepository:
     
     async def get_latest_reading(
         self, 
-        household_id: Union[int, str]
+        no_contrat: Union[int, str],
+        cod_retail: str
     ) -> Optional[Dict[str, Any]]:
         """
         Obtiene la lectura más reciente de consumo
         """
         # Convertir ID al tipo correcto
-        if settings.HOUSEHOLD_ID_TYPE == "int":
-            household_id = int(household_id)
+        no_contrat = str(no_contrat)
         
         cursor = self.collection.find(
-            {"id_vivienda": household_id}
+            {"no_contrato": no_contrat, "cod_comercializadora": cod_retail}
         ).sort("timestamp", -1).limit(1)
         
         docs = await cursor.to_list(length=1)
@@ -45,7 +63,8 @@ class ConsumptionRepository:
     
     async def get_daily_total(
         self,
-        household_id: Union[int, str],
+        no_contrat: Union[int, str],
+        cod_retail: str,
         target_date: date,
         tz: str,
     ) -> Optional[Dict[str, Any]]:
@@ -53,23 +72,24 @@ class ConsumptionRepository:
         Obtiene el consumo total del día y estadísticas
         Incluye costo total sumando los costos de cada registro
         """
-        if settings.HOUSEHOLD_ID_TYPE == "int":
-            household_id = int(household_id)
+        no_contrat = str(no_contrat)
 
         start, end_exclusive = utc_range_for_local_calendar_day(target_date, tz)
 
         pipeline = [
             {
                 "$match": {
-                    "id_vivienda": household_id,
+                    "no_contrato": no_contrat,
+                    "cod_comercializadora": cod_retail,
                     "timestamp": {"$gte": start, "$lt": end_exclusive},
                 }
             },
             {
                 "$group": {
                     "_id": None,
+                    "serie_medidor": {"$last": "$serie_medidor"},
                     "total_consumption_kwh": {"$sum": "$valor_kwh"},
-                    "total_cost_cop": {"$sum": "$tarifa_aplicada.costo_total"},
+                    "total_cost_cop": {"$sum": COSTO_LECTURA},
                     "average_power_kw": {"$avg": "$valor_kwh"},
                     "peak_power_kw": {"$max": "$valor_kwh"},
                     "readings_count": {"$sum": 1}
@@ -85,7 +105,8 @@ class ConsumptionRepository:
             if results[0].get("peak_power_kw"):
                 peak_doc = await self.collection.find_one(
                     {
-                        "id_vivienda": household_id,
+                        "no_contrato": no_contrat,
+                        "cod_comercializadora": cod_retail,
                         "timestamp": {"$gte": start, "$lt": end_exclusive},
                         "valor_kwh": results[0]["peak_power_kw"],
                     }
@@ -98,69 +119,206 @@ class ConsumptionRepository:
         
         return None
     
-    async def get_hourly_consumption(
+    async def get_hourly_days_consumption(
         self,
-        household_id: Union[int, str],
-        target_date: date,
+        no_contrat: Union[int, str],
+        cod_retail: str,
+        start: datetime,
+        end_exclusive: datetime,
         tz: str,
     ) -> List[Dict[str, Any]]:
         """
-        Obtiene consumo por hora para un día civil en `tz` (0-23 = hora local).
+        Obtiene consumo por hora (0-23 = hora local en `tz`) dentro de
+        [start, end_exclusive). Si la ventana abarca varios días, las
+        horas y consumo se agrupan por día.
         """
-        if settings.HOUSEHOLD_ID_TYPE == "int":
-            household_id = int(household_id)
-
-        start, end_exclusive = utc_range_for_local_calendar_day(target_date, tz)
+        no_contrat = str(no_contrat)
 
         pipeline = [
             {
                 "$match": {
-                    "id_vivienda": household_id,
+                    "no_contrato": no_contrat,
+                    "cod_comercializadora": cod_retail,
                     "timestamp": {"$gte": start, "$lt": end_exclusive},
                 }
             },
             {
                 "$group": {
                     "_id": {
+                        "date": {
+                            "$dateToString": {
+                                "format": "%Y-%m-%d",
+                                "date": "$timestamp",
+                                "timezone": "America/Bogota"
+                            }
+                        },
                         "hour": {
-                            "$hour": {"date": "$timestamp", "timezone": tz},
+                            "$hour": {
+                                "date": "$timestamp",
+                                "timezone": "America/Bogota"
+                            }
                         }
                     },
+                    "serie_medidor": {"$last": "$serie_medidor"},
                     "consumption_kwh": {"$sum": "$valor_kwh"},
-                    "total_cost": {"$sum": "$tarifa_aplicada.costo_total"},
-                    "tarifa_promedio": {"$avg": "$tarifa_aplicada.precio_kwh"},
+                    "total_cost": {"$sum": COSTO_LECTURA},
+                    "tarifa_promedio": {"$avg": PRECIO_LECTURA},
                 }
             },
-            {"$sort": {"_id.hour": 1}}
+            {
+                "$sort": {
+                    "_id.date": 1,
+                    "_id.hour": 1
+                }
+            }
         ]
         
+
         cursor = self.collection.aggregate(pipeline)
-        results = await cursor.to_list(length=24)
+        results = await cursor.to_list(length=None)
+        # logger.info(f"results - {results}")
+        daily_profiles = defaultdict(list)
         
-        # Inicializar array de 24 horas
-        hourly = []
-        for hour in range(24):
-            hourly.append({
-                "hour": hour,
-                "consumption_kwh": 0.0,
-                "total_cost": 0.0,
-                "tarifa_promedio": None
-            })
-        
+        serie_medidor = results[-1]["serie_medidor"]
+
         for result in results:
+            date = result["_id"]["date"]
             hour = result["_id"]["hour"]
-            hourly[hour] = {
+
+            daily_profiles[date].append({
                 "hour": hour,
                 "consumption_kwh": result["consumption_kwh"],
                 "total_cost": result["total_cost"],
                 "tarifa_promedio": result.get("tarifa_promedio")
+            })
+
+        # Completar horas faltantes
+        for date in daily_profiles:
+            existing = {item["hour"]: item for item in daily_profiles[date]}
+
+            daily_profiles[date] = [
+                existing.get(hour, {
+                    "hour": hour,
+                    "consumption_kwh": 0.0,
+                    "total_cost": 0.0,
+                    "tarifa_promedio": None
+                })
+                for hour in range(24)
+            ]
+            
+        # logger.info(f"daily_profiles - {daily_profiles}")
+
+        return dict(sorted(daily_profiles.items())), serie_medidor
+    
+    
+    async def get_hourly_consumption(
+            self,
+            no_contrat: Union[int, str],
+            cod_retail: str,
+            start: datetime,
+            end_exclusive: datetime,
+            tz: str,
+        ) -> List[Dict[str, Any]]:
+            """
+            Obtiene consumo por hora (0-23 = hora local en `tz`) dentro de
+            [start, end_exclusive). Si la ventana abarca varios días, las
+            horas y consumo se agrupan por día.
+            """
+            no_contrat = str(no_contrat)
+    
+            pipeline = [
+                {
+                    "$match": {
+                        "no_contrato": no_contrat,
+                        "cod_comercializadora": cod_retail,
+                        "timestamp": {"$gte": start, "$lt": end_exclusive},
+                    }
+                },
+                {
+                    "$group": {
+                        "_id": {
+                            "hour": {
+                                "$hour": {"date": "$timestamp", "timezone": tz},
+                            }
+                        },
+                        "serie_medidor": {"$last": "$serie_medidor"},
+                        "consumption_kwh": {"$sum": "$valor_kwh"},
+                        "total_cost": {"$sum": COSTO_LECTURA},
+                        "tarifa_promedio": {"$avg": PRECIO_LECTURA},
+                    }
+                },
+                {"$sort": {"_id.hour": 1}}
+            ]
+            
+            cursor = self.collection.aggregate(pipeline)
+            results = await cursor.to_list(length=24)
+            serie_medidor = results[-1]["serie_medidor"]
+            
+            # Inicializar array de 24 horas
+            hourly = []
+            for hour in range(24):
+                hourly.append({
+                    "hour": hour,
+                    "consumption_kwh": 0.0,
+                    "total_cost": 0.0,
+                    "tarifa_promedio": None
+                })
+            
+            for result in results:
+                hour = result["_id"]["hour"]
+                hourly[hour] = {
+                    "hour": hour,
+                    "consumption_kwh": result["consumption_kwh"],
+                    "total_cost": result["total_cost"],
+                    "tarifa_promedio": result.get("tarifa_promedio")
+                }
+            
+            return hourly, serie_medidor
+        
+    async def get_raw_series_consumption(
+        self,
+        no_contrat: Union[int, str],
+        cod_retail: str,
+        start: datetime,
+        end_exclusive: datetime,
+        tz: str
+        ) -> List[Dict[str, Any]]:
+        pipeline = [
+            {
+                "$match": {
+                    "no_contrato": no_contrat,
+                    "cod_comercializadora": cod_retail,
+                    "timestamp": {"$gte": start, "$lt": end_exclusive},
+                }
+            },
+            {"$sort": {"timestamp": 1}}, # Orden cronológico
+            {
+                "$project": {
+                    "_id": 0,
+                    "serie_medidor": 1,
+                    "timestamp": 1,
+                    "kwh": "$valor_kwh" # Renombramos para que sea directo
+                }
+            }
+        ]
+        
+        cursor = self.collection.aggregate(pipeline)
+        results = await cursor.to_list(length=None)
+        # logger.info(f"results - {results}")
+        
+        meter_no = results[0]["serie_medidor"] if results else None
+        
+        return {
+                "serie_medidor": meter_no,
+                "raw_data": [{"meter_no": item["serie_medidor"], "timestamp": item["timestamp"], "kwh": item["kwh"]} for item in results]
             }
         
-        return hourly
+
     
     async def get_daily_totals(
         self,
-        household_id: Union[int, str],
+        no_contrat: Union[int, str],
+        cod_retail: str,
         start_date: date,
         end_date: date,
         tz: str,
@@ -169,8 +327,7 @@ class ConsumptionRepository:
         Obtiene consumo total por día en un rango
         Retorna dict con formato: {"2025-04-21": {"kwh": 12.5, "cost": 4500}}
         """
-        if settings.HOUSEHOLD_ID_TYPE == "int":
-            household_id = int(household_id)
+        no_contrat = str(no_contrat)
 
         range_start, _ = utc_range_for_local_calendar_day(start_date, tz)
         _, range_end_exclusive = utc_range_for_local_calendar_day(end_date, tz)
@@ -178,7 +335,8 @@ class ConsumptionRepository:
         pipeline = [
             {
                 "$match": {
-                    "id_vivienda": household_id,
+                    "no_contrato": no_contrat,
+                    "cod_comercializadora": cod_retail,
                     "timestamp": {"$gte": range_start, "$lt": range_end_exclusive},
                 }
             },
@@ -192,8 +350,12 @@ class ConsumptionRepository:
                         }
                     },
                     "total_kwh": {"$sum": "$valor_kwh"},
-                    "total_cost": {"$sum": "$tarifa_aplicada.costo_total"},
+                    "total_cost": {"$sum": COSTO_LECTURA},
                 }
+            },
+            {
+                # ✅ Ordenar por fecha para que la serie salga en orden cronológico
+                "$sort": {"_id": 1} 
             }
         ]
         
@@ -207,15 +369,15 @@ class ConsumptionRepository:
     
     async def get_monthly_totals(
         self,
-        household_id: Union[int, str],
+        no_contrat: Union[int, str],
+        cod_retail: str,
         year: int,
         tz: str,
     ) -> Dict[int, Dict[str, float]]:
         """
         Obtiene consumo total por mes para un año
         """
-        if settings.HOUSEHOLD_ID_TYPE == "int":
-            household_id = int(household_id)
+        no_contrat = str(no_contrat)
 
         start_d = date(year, 1, 1)
         end_d = date(year, 12, 31)
@@ -225,7 +387,8 @@ class ConsumptionRepository:
         pipeline = [
             {
                 "$match": {
-                    "id_vivienda": household_id,
+                    "no_contrato": no_contrat,
+                    "cod_comercializadora": cod_retail,
                     "timestamp": {"$gte": start_utc, "$lt": end_exclusive},
                 }
             },
@@ -233,8 +396,12 @@ class ConsumptionRepository:
                 "$group": {
                     "_id": {"$month": {"date": "$timestamp", "timezone": tz}},
                     "total_kwh": {"$sum": "$valor_kwh"},
-                    "total_cost": {"$sum": "$tarifa_aplicada.costo_total"},
+                    "total_cost": {"$sum": COSTO_LECTURA},
                 }
+            },
+            {
+                # Ordenar por mes
+                "$sort": {"_id": 1}
             }
         ]
         
@@ -248,7 +415,8 @@ class ConsumptionRepository:
     
     async def get_consumption_by_date_range(
         self,
-        household_id: Union[int, str],
+        no_contrat: Union[int, str],
+        cod_retail: str,
         start_date: datetime,
         end_date: datetime,
         limit: int = 10000
@@ -256,11 +424,11 @@ class ConsumptionRepository:
         """
         Obtiene registros de consumo en un rango de fechas
         """
-        if settings.HOUSEHOLD_ID_TYPE == "int":
-            household_id = int(household_id)
+        no_contrat = str(no_contrat)
         
         cursor = self.collection.find({
-            "id_vivienda": household_id,
+            "no_contrato": no_contrat,
+            "cod_comercializadora": cod_retail,
             "timestamp": {"$gte": start_date, "$lte": end_date}
         }).sort("timestamp", 1).limit(limit)
         
@@ -268,7 +436,8 @@ class ConsumptionRepository:
     
     async def get_previous_day_total(
         self,
-        household_id: Union[int, str],
+        no_contrat: Union[int, str],
+        cod_retail: str,
         target_date: date,
         tz: str,
     ) -> Optional[float]:
@@ -276,7 +445,7 @@ class ConsumptionRepository:
         Obtiene el consumo total del día anterior
         """
         previous_date = target_date - timedelta(days=1)
-        daily_total = await self.get_daily_total(household_id, previous_date, tz)
+        daily_total = await self.get_daily_total(no_contrat, cod_retail, previous_date, tz)
         
         if daily_total:
             return daily_total["total_consumption_kwh"]
@@ -285,7 +454,8 @@ class ConsumptionRepository:
     
     async def get_week_average(
         self,
-        household_id: Union[int, str],
+        no_contrat: Union[int, str],
+        cod_retail: str,
         target_date: date,
         tz: str,
     ) -> Optional[float]:
@@ -300,7 +470,8 @@ class ConsumptionRepository:
         pipeline = [
             {
                 "$match": {
-                    "id_vivienda": household_id,
+                    "no_contrato": no_contrat,
+                    "cod_comercializadora": cod_retail,
                     "timestamp": {"$gte": range_start, "$lt": range_end_exclusive},
                 }
             },

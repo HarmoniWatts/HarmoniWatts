@@ -1,0 +1,38 @@
+<section class="bc-card" aria-labelledby="bc-titulo">
+  <div class="bc-head">
+    <h2 id="bc-titulo" class="bc-title">¿Qué prefieres?</h2>
+    <span class="bc-etiqueta">{{ etiqueta() }}</span>
+  </div>
+  <p class="bc-sub">Ajusta cuánto estás dispuesto a mover tus horarios a cambio de ahorrar.</p>
+
+  <div class="bc-slider">
+    <span aria-hidden="true">Confort</span>
+    <input
+      type="range"
+      min="1"
+      max="100"
+      step="1"
+      aria-label="Balance entre confort y ahorro"
+      [attr.aria-valuetext]="etiqueta()"
+      [ngModel]="valor()"
+      (ngModelChange)="valor.set(+$event); mensaje.set(null)"
+    />
+    <span aria-hidden="true">Ahorro</span>
+  </div>
+  <p class="bc-efecto">{{ texto() }}</p>
+
+  @if (error()) {
+    <p class="bc-msg bc-msg--error" role="alert">{{ error() }}</p>
+  }
+  @if (mensaje()) {
+    <p class="bc-msg bc-msg--ok" role="status">{{ mensaje() }}</p>
+  }
+  <div class="bc-acciones">
+    <button type="button" class="bc-btn" (click)="guardar()" [disabled]="guardando() || (!cambiado() && elegido())">
+      {{ guardando() ? 'Recalculando…' : 'Guardar y actualizar recomendaciones' }}
+    </button>
+    @if (!elegido()) {
+      <span class="bc-nota">Aún no lo has elegido: usamos un punto equilibrado.</span>
+    }
+  </div>
+</section>

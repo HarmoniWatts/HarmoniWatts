@@ -1,6 +1,7 @@
 package com.harmoniwatts.electro.service;
 
 import com.harmoniwatts.electro.domain.Electrodomestico;
+import com.harmoniwatts.electro.domain.ElectrodomesticoHorario;
 import com.harmoniwatts.electro.domain.ElectrodomesticoTipoPredefinido;
 import com.harmoniwatts.electro.domain.MarcaPredefinida;
 import com.harmoniwatts.electro.domain.Vivienda;
@@ -11,6 +12,7 @@ import com.harmoniwatts.electro.repo.ViviendaRepository;
 import com.harmoniwatts.electro.web.dto.ElectrodomesticoDtos.ElectrodomesticoCreateRequest;
 import com.harmoniwatts.electro.web.dto.ElectrodomesticoDtos.ElectrodomesticoResponse;
 import com.harmoniwatts.electro.web.dto.ElectrodomesticoDtos.ElectrodomesticoUpdateRequest;
+import com.harmoniwatts.electro.web.dto.ElectrodomesticoDtos.HorarioDto;
 import java.time.LocalTime;
 import java.time.format.DateTimeParseException;
 import java.util.List;
@@ -49,6 +51,23 @@ public class ElectrodomesticoCrudService {
         .toList();
   }
 
+  /**
+   * Electrodomésticos de la vivienda asociada a un contrato. Sin filtro de propietario: solo se
+   * expone en /api/v1/internal/**, protegido con token de servicio.
+   */
+  @Transactional(readOnly = true)
+  public java.util.Optional<List<ElectrodomesticoResponse>> listarPorContrato(
+      String noContrato, String codComercializadora) {
+    return viviendaRepository
+        .findFirstByCodComercializadoraAndNumeroContratoOrderByIdAsc(
+            codComercializadora, noContrato)
+        .map(
+            vivienda ->
+                electroRepository.findAllForVivienda(vivienda.getId()).stream()
+                    .map(e -> ElectrodomesticoResponse.from(e, vivienda.getId()))
+                    .toList());
+  }
+
   @Transactional
   public ElectrodomesticoResponse crear(String keycloakSub, long idVivienda, ElectrodomesticoCreateRequest body) {
     Vivienda vivienda = assertViviendaPropia(keycloakSub, idVivienda);
@@ -61,6 +80,11 @@ public class ElectrodomesticoCrudService {
     Electrodomestico e = new Electrodomestico();
     e.setVivienda(vivienda);
     applyCommonFields(e, tipo, marca, body.marcaOtro(), nombre, body);
+    applyEstimacionFields(
+        e,
+        body.potenciaW(),
+        body.consumoAjustadoKwhMes(),
+        body.horarios() != null ? body.horarios() : List.of());
     Electrodomestico saved = electroRepository.save(e);
     return ElectrodomesticoResponse.from(saved, idVivienda);
   }
@@ -84,6 +108,7 @@ public class ElectrodomesticoCrudService {
     if (body.activo() != null) {
       e.setActivo(body.activo());
     }
+    applyEstimacionFields(e, body.potenciaW(), body.consumoAjustadoKwhMes(), body.horarios());
     Electrodomestico saved = electroRepository.save(e);
     return ElectrodomesticoResponse.from(saved, idVivienda);
   }
@@ -157,7 +182,7 @@ public class ElectrodomesticoCrudService {
     e.setTipoPredefinido(tipo);
     e.setTipo(tipo.getCodigo());
     e.setNombre(nombre);
-    e.setPotenciaW(body.potenciaW());
+    e.setConsumoKwhDia(body.consumoKwhDia());
     e.setUsoSemanal(body.usoSemanal());
     e.setHorarioHabitual(parseHorarioHabitual(body.horarioHabitual()));
     e.setDesplazable(Boolean.TRUE.equals(body.esDesplazable()));
@@ -179,7 +204,7 @@ public class ElectrodomesticoCrudService {
     e.setTipoPredefinido(tipo);
     e.setTipo(tipo.getCodigo());
     e.setNombre(nombre);
-    e.setPotenciaW(body.potenciaW());
+    e.setConsumoKwhDia(body.consumoKwhDia());
     e.setUsoSemanal(body.usoSemanal());
     e.setHorarioHabitual(parseHorarioHabitual(body.horarioHabitual()));
     e.setDesplazable(Boolean.TRUE.equals(body.esDesplazable()));
@@ -188,6 +213,43 @@ public class ElectrodomesticoCrudService {
       e.setMarcaOtro(marcaOtro != null ? marcaOtro.trim() : null);
     } else {
       e.setMarcaOtro(null);
+    }
+  }
+
+  /**
+   * Potencia, ajuste manual y franjas de uso (HAR-20). {@code horarios == null} deja las franjas
+   * como están. Con potencia (y franjas o siempre encendido), {@code consumo_kwh_dia} se recalcula para que el resto de la
+   * app (dashboard) vea el mismo promedio diario.
+   */
+  private void applyEstimacionFields(
+      Electrodomestico e, Double potenciaW, Double ajusteKwhMes, List<HorarioDto> horarios) {
+    e.setPotenciaW(potenciaW);
+    e.setConsumoAjustadoKwhMes(ajusteKwhMes);
+    if (horarios != null) {
+      e.replaceHorarios(horarios.stream().map(ElectrodomesticoCrudService::toHorario).toList());
+    }
+    if (potenciaW != null && potenciaW > 0) {
+      double kwhDia =
+          EstimacionConsumoCalculator.kwhDiaPorHorario(
+              e.getHorarios().stream().map(EstimacionConsumoService::toFranja).toList(), potenciaW);
+      e.setConsumoKwhDia(Math.max(0.0001, Math.round(kwhDia * 10000) / 10000.0));
+    }
+  }
+
+  private static ElectrodomesticoHorario toHorario(HorarioDto dto) {
+    ElectrodomesticoHorario h = new ElectrodomesticoHorario();
+    h.setDiaSemana(dto.diaSemana());
+    h.setHoraInicio(parseHora(dto.horaInicio(), "horaInicio"));
+    h.setHoraFin(parseHora(dto.horaFin(), "horaFin"));
+    return h;
+  }
+
+  private static LocalTime parseHora(String raw, String campo) {
+    try {
+      return LocalTime.parse(raw.trim()).withSecond(0).withNano(0);
+    } catch (DateTimeParseException | NullPointerException ex) {
+      throw new ResponseStatusException(
+          HttpStatus.BAD_REQUEST, campo + " inválido; use formato HH:mm.");
     }
   }
 

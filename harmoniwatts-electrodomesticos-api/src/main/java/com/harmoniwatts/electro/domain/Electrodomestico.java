@@ -7,9 +7,15 @@ import jakarta.persistence.GeneratedValue;
 import jakarta.persistence.GenerationType;
 import jakarta.persistence.Id;
 import jakarta.persistence.JoinColumn;
+import jakarta.persistence.CascadeType;
 import jakarta.persistence.ManyToOne;
+import jakarta.persistence.OneToMany;
+import jakarta.persistence.OrderBy;
 import jakarta.persistence.Table;
+import java.math.BigDecimal;
 import java.time.LocalTime;
+import java.util.ArrayList;
+import java.util.List;
 
 @Entity
 @Table(name = "electrodomestico")
@@ -41,8 +47,8 @@ public class Electrodomestico {
   @Column(nullable = false, length = 50)
   private String tipo;
 
-  @Column(name = "potencia_w", nullable = false)
-  private Integer potenciaW;
+  @Column(name = "consumo_kwh_dia", nullable = false, precision = 10, scale = 4)
+  private java.math.BigDecimal consumoKwhDia;
 
   @Column(name = "es_desplazable", nullable = false)
   private Boolean desplazable = Boolean.FALSE;
@@ -55,6 +61,18 @@ public class Electrodomestico {
   private LocalTime horarioHabitual;
 
   @Column private Boolean activo = Boolean.TRUE;
+
+  /** Potencia nominal (W); con los horarios permite estimar el consumo (HAR-20). */
+  @Column(name = "potencia_w", precision = 10, scale = 2)
+  private BigDecimal potenciaW;
+
+  /** Consumo mensual indicado por el usuario; si existe prevalece sobre la estimación. */
+  @Column(name = "consumo_ajustado_kwh_mes", precision = 10, scale = 3)
+  private BigDecimal consumoAjustadoKwhMes;
+
+  @OneToMany(mappedBy = "electrodomestico", cascade = CascadeType.ALL, orphanRemoval = true)
+  @OrderBy("diaSemana asc, horaInicio asc")
+  private List<ElectrodomesticoHorario> horarios = new ArrayList<>();
 
   public Long getId() {
     return id;
@@ -112,12 +130,17 @@ public class Electrodomestico {
     this.tipo = tipo;
   }
 
-  public Integer getPotenciaW() {
-    return potenciaW;
+  public Double getConsumoKwhDia() {
+    return consumoKwhDia == null ? null : consumoKwhDia.doubleValue();
   }
 
-  public void setPotenciaW(Integer potenciaW) {
-    this.potenciaW = potenciaW;
+  public void setConsumoKwhDia(Double consumoKwhDia) {
+    this.consumoKwhDia =
+        consumoKwhDia == null ? null : java.math.BigDecimal.valueOf(consumoKwhDia);
+  }
+
+  public void setConsumoKwhDia(java.math.BigDecimal consumoKwhDia) {
+    this.consumoKwhDia = consumoKwhDia;
   }
 
   public Boolean getDesplazable() {
@@ -150,5 +173,34 @@ public class Electrodomestico {
 
   public void setActivo(Boolean activo) {
     this.activo = activo;
+  }
+
+  public Double getPotenciaW() {
+    return potenciaW == null ? null : potenciaW.doubleValue();
+  }
+
+  public void setPotenciaW(Double potenciaW) {
+    this.potenciaW = potenciaW == null ? null : BigDecimal.valueOf(potenciaW);
+  }
+
+  public Double getConsumoAjustadoKwhMes() {
+    return consumoAjustadoKwhMes == null ? null : consumoAjustadoKwhMes.doubleValue();
+  }
+
+  public void setConsumoAjustadoKwhMes(Double v) {
+    this.consumoAjustadoKwhMes = v == null ? null : BigDecimal.valueOf(v);
+  }
+
+  public List<ElectrodomesticoHorario> getHorarios() {
+    return horarios;
+  }
+
+  /** Reemplaza las franjas manteniendo la colección gestionada por JPA (orphanRemoval). */
+  public void replaceHorarios(List<ElectrodomesticoHorario> nuevos) {
+    horarios.clear();
+    for (ElectrodomesticoHorario h : nuevos) {
+      h.setElectrodomestico(this);
+      horarios.add(h);
+    }
   }
 }

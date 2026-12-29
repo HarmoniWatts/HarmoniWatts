@@ -2,8 +2,7 @@
 
 from pydantic import BaseModel, Field
 from datetime import datetime
-from typing import Optional, List, Any
-from enum import Enum
+from typing import Dict, Optional, List, Any
 from bson import ObjectId
 
 
@@ -41,7 +40,8 @@ class CondicionesExternas(BaseModel):
 class ConsumoEnriquecido(BaseModel):
     """Modelo principal para consumo_enriquecido"""
     id: Optional[ObjectId] = Field(default=None, alias="_id")
-    id_vivienda: int = Field(..., description="ID de la vivienda")
+    no_contrat: str = Field(..., description="Número de contrato")
+    cod_comercializadora: str = Field(..., description="Código de retail")
     id_tarifa_usuario: Optional[int] = None
     timestamp: datetime = Field(..., description="Marca de tiempo del consumo")
     valor_kwh: float = Field(..., ge=0, description="Consumo en kWh")
@@ -60,7 +60,8 @@ class ConsumoTimeSeries(BaseModel):
     """Modelo para la colección alterna de time series"""
     id: Optional[ObjectId] = Field(default=None, alias="_id")
     timestamp: datetime
-    id_vivienda: int
+    no_contrat: str
+    cod_comercializadora: str
     tarifa_aplicada: dict
     valor_kwh: float
     fuente: str = "contador"
@@ -77,7 +78,9 @@ class ConsumoTimeSeries(BaseModel):
 
 class CurrentConsumptionResponse(BaseModel):
     """Respuesta para consumo actual"""
-    id_vivienda: int
+    no_contrat: str
+    cod_comercializadora: str
+    serie_medidor: str
     current_power_kw: float
     last_update: datetime
     unit: str = "kW"
@@ -85,7 +88,9 @@ class CurrentConsumptionResponse(BaseModel):
 
 class DailyTotalResponse(BaseModel):
     """Respuesta para consumo acumulado del día"""
-    id_vivienda: int
+    no_contrat: str
+    cod_comercializadora: str
+    serie_medidor: str
     date: str
     total_consumption_kwh: float
     total_cost_cop: float
@@ -97,7 +102,9 @@ class DailyTotalResponse(BaseModel):
 
 class TimeSeriesResponse(BaseModel):
     """Respuesta genérica para series temporales"""
-    id_vivienda: int
+    no_contrat: str
+    cod_comercializadora: str
+    serie_medidor: str
     granularity: str  # hour, day, month, year
     start_date: str
     end_date: str
@@ -105,11 +112,37 @@ class TimeSeriesResponse(BaseModel):
     values_kwh: List[float]
     values_cost: Optional[List[float]] = None
     unit: str = "kWh"
-
+    
+class DailyProfile(BaseModel):
+    labels: List[str]
+    values_kwh: List[float]
+    values_cost: Optional[List[float]] = None
+    
+class TimeDaysSeriesResponse(BaseModel):
+    """Respuesta genérica para series temporales"""
+    no_contrat: str
+    cod_comercializadora: str
+    serie_medidor: str
+    granularity: str  # hour, day, month, year
+    start_date: str
+    end_date: str
+    days_hourly: Dict[str, DailyProfile]
+    
+class RawSeriesResponse(BaseModel):
+    """Respuesta genérica para series temporales"""
+    no_contrat: str
+    cod_comercializadora: str
+    serie_medidor: str
+    granularity: str  # hour, day, month, year
+    start_date: str
+    end_date: str
+    data:  List[Dict[str, Any]] # Lista de diccionarios con timestamp y kwh
 
 class ConsumptionSummaryResponse(BaseModel):
     """Resumen completo para dashboard"""
-    id_vivienda: int
+    no_contrat: str
+    cod_comercializadora: str
+    serie_medidor: str
     date: str
     current_power_kw: float
     daily_total_kwh: float

@@ -1,11 +1,28 @@
 import { CommonModule } from '@angular/common';
-import { Component, DestroyRef, inject, OnInit, signal } from '@angular/core';
+import { RouterLink } from '@angular/router';
+import { Component, computed, DestroyRef, effect, inject, signal, untracked } from '@angular/core';
 import { takeUntilDestroyed } from '@angular/core/rxjs-interop';
 import { forkJoin, of } from 'rxjs';
 import { catchError, finalize } from 'rxjs/operators';
-import { environment } from '../../../environments/environment';
 import { DashboardService } from './dashboard.service';
+import {
+  estimateDailyCostCop,
+  toCurrentTariffSlot,
+  toNextHighTariffWindow,
+  toTariffBands,
+} from '../tarifas/tariff-dashboard.adapter';
+import type { TarifaUbicacionResponse } from '../tarifas/tarifas.models';
+import { TarifasService } from '../tarifas/tarifas.service';
+import { ViviendaContextService } from '../vivienda/vivienda-context.service';
+import { FechaFiltroComponent, fechaLocalYmd } from '../../shared/components/fecha-filtro';
+import { ViviendaSelectorComponent } from '../vivienda/vivienda-selector.component';
+import { InfoTipComponent } from '../../shared/components/info-tip';
+import { GLOSARIO } from '../tarifas/tarifas-glosario';
 import { smoothPathLine } from './dashboard-chart.util';
+import { PrediccionCardComponent } from './prediccion/prediccion-card.component';
+import { UltimasNotificacionesComponent } from '../notificaciones/ultimas-notificaciones.component';
+import { ElectrodomesticosService } from '../electrodomesticos/electrodomesticos.service';
+import type { EstimacionViviendaResponse } from '../electrodomesticos/electrodomesticos.service';
 import type {
   DashboardAppliancesTopResponse,
   DashboardConsumptionChartResponse,
@@ -28,10 +45,11 @@ export interface ChartViewModel {
   maxKwh: number;
   hours: number[];
   actual: number[];
-  predicted: number[] | null;
+  predicted: (number | null)[] | null;
   predictionUnavailable: boolean;
-  currentHour: number;
-  currentHourX: number;
+  /** Hora actual y su posición; null si la fecha consultada no es hoy (sin cursor "ahora"). */
+  currentHour: number | null;
+  currentHourX: number | null;
   hourLabels: { hour: number; x: number; isCurrent: boolean }[];
   tariffRects: { x: number; width: number; color: string }[];
   yTicks: { value: number; y: number; label: string }[];
@@ -45,16 +63,31 @@ export interface ChartViewModel {
 @Component({
   selector: 'app-dashboard',
   standalone: true,
-  imports: [CommonModule],
+  imports: [CommonModule, RouterLink, ViviendaSelectorComponent, FechaFiltroComponent, InfoTipComponent, PrediccionCardComponent, UltimasNotificacionesComponent],
   templateUrl: './dashboard.component.html',
   styleUrl: './dashboard.component.css',
 })
-export class DashboardComponent implements OnInit {
+export class DashboardComponent {
+  private readonly electroApi = inject(ElectrodomesticosService);
   private readonly dashboardApi = inject(DashboardService);
+  private readonly tarifasApi = inject(TarifasService);
+  private readonly viviendaCtx = inject(ViviendaContextService);
+  /** Contrato y ubicación de la vivienda activa (tarjeta de predicción, HAR-25). */
+  readonly contratoActivo = computed(() => this.viviendaCtx.contrato());
+  readonly ubicacionActiva = computed(() => this.viviendaCtx.ubicacion());
   private readonly destroyRef = inject(DestroyRef);
+
+  /** Textos de los botones informativos. */
+  readonly g = GLOSARIO;
 
   readonly loading = signal(true);
   readonly selectedDate = signal(this.todayYmd());
+  /** Límite del selector de fecha: no hay consumos futuros. */
+  readonly hoy = fechaLocalYmd();
+  /** Solo el día actual tiene "ahora": cursor, hora resaltada y franja vigente. */
+  readonly isToday = computed(() => this.selectedDate() === this.todayYmd());
+  /** Hora de referencia para la tarifa de un día que no es hoy. */
+  readonly referenceHour = 12;
 
   summary: DashboardSummaryResponse | null = null;
   chart: DashboardConsumptionChartResponse | null = null;
@@ -63,14 +96,54 @@ export class DashboardComponent implements OnInit {
 
   chartVm: ChartViewModel | null = null;
 
+  /** Respuestas de insights-service sin adaptar; las tarifas reales se aplican encima. */
+  private insightsSummary: DashboardSummaryResponse | null = null;
+  private insightsChart: DashboardConsumptionChartResponse | null = null;
+  private tarifa: TarifaUbicacionResponse | null = null;
+  /** Descripción de la tarifa aplicada o motivo por el que no hay tarifa. */
+  readonly tariffNote = signal<string | null>(null);
+  /**
+   * Hay tarifa publicada para la vivienda y la fecha. Si no, no se muestran franjas,
+   * precios ni costo (los valores de ejemplo de insights-service no se usan).
+   */
+  readonly tariffAvailable = signal(false);
+  /** Los precios son una estimación porque el mes aún no está publicado. */
+  readonly tariffEstimated = signal(false);
+
+  /**
+   * Motivo por el que no se consultan consumos (sin viviendas o sin contrato);
+   * null cuando la vivienda activa tiene contrato + comercializadora.
+   */
+  readonly avisoConsumo = computed<{ texto: string; enlace: string } | null>(() => {
+    if (!this.viviendaCtx.loaded() || this.viviendaCtx.contrato()) {
+      return null;
+    }
+    return this.viviendaCtx.viviendas().length
+      ? {
+          texto: 'Esta vivienda no tiene contrato con una comercializadora, por eso no hay consumos para mostrar.',
+          enlace: 'Agrega el número de contrato y la comercializadora en Mi vivienda',
+        }
+      : {
+          texto: 'Aún no tienes viviendas registradas.',
+          enlace: 'Registra tu vivienda con su contrato para ver tus consumos',
+        };
+  });
+
+  constructor() {
+    // Se recarga al cargar las viviendas y al cambiar de vivienda (contrato o ciudad)
+    effect(() => {
+      this.viviendaCtx.loaded();
+      this.viviendaCtx.selected()?.id; // el top de electrodomésticos es por vivienda
+      this.viviendaCtx.contrato();
+      this.viviendaCtx.ubicacion();
+      untracked(() => this.loadAll());
+    });
+  }
+
   readonly loadError = signal<string | null>(null);
   readonly sectionError = signal<{ summary?: boolean; chart?: boolean; reco?: boolean; appliances?: boolean }>({});
 
   readonly actionBusyId = signal<string | null>(null);
-
-  ngOnInit(): void {
-    this.loadAll();
-  }
 
   onDateChange(value: string): void {
     if (value) {
@@ -101,14 +174,27 @@ export class DashboardComponent implements OnInit {
   tariffBandUiColor(type: TariffType): { bg: string; fg: string } {
     const t = String(type).toUpperCase();
     if (t === 'VALLE') {
-      return { bg: '#22c55e', fg: 'var(--dash-franja-fg-dark)' };
+      return {
+        bg: 'var(--color-tariff-valle-bg)',
+        fg: 'var(--color-tariff-valle-fg)',
+      };
     }
     if (t === 'PUNTA') {
-      return { bg: '#b91c1c', fg: '#ffffff' };
+      return {
+        bg: 'var(--color-tariff-punta-bg)',
+        fg: 'var(--color-tariff-punta-fg)',
+      };
     }
-    return { bg: '#eab308', fg: 'var(--dash-franja-fg-dark)' };
+    return {
+      bg: 'var(--color-tariff-llano-bg)',
+      fg: 'var(--color-tariff-llano-fg)',
+    };
   }
 
+  /**
+   * Color para los rectángulos de fondo en el chart (sobre fondo más oscuro).
+   * Mantenemos tonos algo más bajos que las píldoras para no saturar.
+   */
   tariffChartColor(type: TariffType): string {
     const t = String(type).toUpperCase();
     if (t === 'VALLE') {
@@ -122,16 +208,16 @@ export class DashboardComponent implements OnInit {
 
   applianceIconKind(category: string): 'heat' | 'washer' | 'hvac' | 'fridge' | 'light' | 'other' {
     const c = category.toUpperCase();
-    if (c.includes('WATER') || c.includes('HEATER') || c.includes('CALENT')) {
+    if (c.includes('WATER') || c.includes('HEATER') || c.includes('CALENT') || c.includes('TERMO')) {
       return 'heat';
     }
-    if (c.includes('WASHER') || c.includes('LAVAD')) {
+    if (c.includes('WASHER') || c.includes('LAVA') || c.includes('SECADORA')) {
       return 'washer';
     }
-    if (c.includes('AIR') || c.includes('HVAC') || c.includes('AC')) {
+    if (c.includes('AIR') || c.includes('HVAC')) {
       return 'hvac';
     }
-    if (c.includes('FRIDGE') || c.includes('REFR') || c.includes('NEVER')) {
+    if (c.includes('FRIDGE') || c.includes('REFR') || c.includes('NEVER') || c.includes('CONGELADOR')) {
       return 'fridge';
     }
     if (c.includes('LIGHT') || c.includes('LAMP')) {
@@ -168,7 +254,7 @@ export class DashboardComponent implements OnInit {
 
   franjaRows(chart: DashboardConsumptionChartResponse): { band: TariffBand; rowIdx: number; activeIdx: number }[] {
     const bands = this.sortedBands(chart.tariffBands);
-    const activeIdx = this.activeBandIndex(bands, chart.currentHourLocal);
+    const activeIdx = this.isToday() ? this.activeBandIndex(bands, chart.currentHourLocal) : -1;
     return bands.map((band, rowIdx) => ({ band, rowIdx, activeIdx }));
   }
 
@@ -227,18 +313,115 @@ export class DashboardComponent implements OnInit {
     return `${d.getFullYear()}-${p(d.getMonth() + 1)}-${p(d.getDate())}`;
   }
 
+  /** Tarifa de la vivienda activa para la fecha seleccionada (tariff-service). */
+  private loadTarifa(): void {
+    const ubicacion = this.viviendaCtx.ubicacion();
+    if (!ubicacion) {
+      this.tarifa = null;
+      this.tariffNote.set(
+        this.viviendaCtx.selected()
+          ? 'Sin tarifas: la vivienda no tiene ciudad configurada en Mi vivienda.'
+          : 'Sin tarifas: registra una vivienda con su ciudad y estrato.',
+      );
+      this.applyTarifa();
+      return;
+    }
+    this.tarifasApi
+      .getTarifa(ubicacion, this.selectedDate())
+      .pipe(
+        takeUntilDestroyed(this.destroyRef),
+        catchError(() => of(null)),
+      )
+      .subscribe((t) => {
+        this.tarifa = t;
+        this.tariffNote.set(
+          t
+            ? `${t.es_estimado ? `Tarifa estimada de ${this.mesDeFecha(this.selectedDate())} en` : 'Tarifas de'} ${t.ciudad.municipio} · estrato ${t.seleccion.estrato} · tipo ${t.seleccion.cod_tipo_tarifa_aplicado}`
+            : `Sin tarifas: la comercializadora aún no ha publicado la tarifa de ${this.mesDeFecha(this.selectedDate())}.`,
+        );
+        this.applyTarifa();
+      });
+  }
+
+  /**
+   * Aplica el adaptador de tarifas sobre el resumen y el gráfico de insights.
+   * Las franjas y precios salen solo de tariff-service; sin tarifa quedan vacíos.
+   */
+  private applyTarifa(): void {
+    const t = this.tarifa;
+    const chart = this.insightsChart;
+    const summary = this.insightsSummary;
+    this.tariffAvailable.set(t != null);
+    this.tariffEstimated.set(t?.es_estimado ?? false);
+
+    this.chart = chart ? { ...chart, tariffBands: t ? toTariffBands(t.precios) : [] } : chart;
+    this.chartVm = this.chart ? this.buildChartView(this.chart) : null;
+
+    if (!summary || !t) {
+      this.summary = summary;
+      return;
+    }
+    // Otro día: tarifa de referencia a mediodía y primera punta del día (no "ahora")
+    const today = this.isToday();
+    const clockHour = today ? new Date().getHours() : this.referenceHour;
+    this.summary = {
+      ...summary,
+      currentTariffSlot: toCurrentTariffSlot(t.precios, clockHour) ?? summary.currentTariffSlot,
+      nextHighTariffWindow: toNextHighTariffWindow(t.precios, this.selectedDate(), today ? clockHour : 0) ?? {
+        type: 'PUNTA',
+        label: 'Sin punta',
+        startsAt: '',
+        endsAt: '',
+        displayHint: today ? 'Sin punta pendiente hoy' : 'Sin franja punta',
+      },
+      estimatedCostTodayCop: chart
+        ? estimateDailyCostCop(t.precios, chart.actualKwh ?? [], chart.hours)
+        : summary.estimatedCostTodayCop,
+    };
+  }
+
+  /** "15 sept 2026" para el título del gráfico. */
+  fechaCorta(ymd: string): string {
+    const [y, m, d] = ymd.split('-').map(Number);
+    return new Intl.DateTimeFormat('es-CO', { day: 'numeric', month: 'short', year: 'numeric' }).format(
+      new Date(y, m - 1, d),
+    );
+  }
+
+  private mesDeFecha(ymd: string): string {
+    const [y, m] = ymd.split('-').map(Number);
+    const mes = new Intl.DateTimeFormat('es-CO', { month: 'long' }).format(new Date(y, m - 1, 1));
+    return `${mes} ${y}`;
+  }
+
   private loadAll(): void {
-    this.loading.set(true);
+    this.loadTarifa();
     this.loadError.set(null);
     this.sectionError.set({});
+    this.loadAppliances();
 
+    // Sin vivienda con contrato no hay consumos que pedir: se muestra un aviso, no errores
+    const contrato = this.viviendaCtx.contrato();
+    if (!contrato) {
+      this.insightsSummary = null;
+      this.insightsChart = null;
+      this.recommendations = null;
+      this.applyTarifa();
+      this.loading.set(false);
+      return;
+    }
+
+    this.loading.set(true);
     const q = {
       date: this.selectedDate(),
-      householdId: environment.defaultHouseholdId,
+      noContrato: contrato.noContrato,
+      codComercializadora: contrato.codComercializadora,
     };
 
+    const vivienda = { ...(this.viviendaCtx.ubicacion() ?? {}), idVivienda: this.viviendaCtx.selected()?.id };
+
     forkJoin({
-      summary: this.dashboardApi.getSummary(q).pipe(
+      summary: this.dashboardApi.getSummary({ ...q, idVivienda: vivienda.idVivienda }).pipe(
         catchError(() => {
           this.sectionError.update((e) => ({ ...e, summary: true }));
           return of(null);
@@ -250,15 +433,9 @@ export class DashboardComponent implements OnInit {
           return of(null);
         }),
       ),
-      recommendations: this.dashboardApi.getRecommendations({ ...q, limit: 3 }).pipe(
+      recommendations: this.dashboardApi.getRecommendations({ ...q, ...vivienda, limit: 3 }).pipe(
         catchError(() => {
           this.sectionError.update((e) => ({ ...e, reco: true }));
-          return of(null);
-        }),
-      ),
-      appliances: this.dashboardApi.getAppliancesTop({ ...q, limit: 5 }).pipe(
-        catchError(() => {
-          this.sectionError.update((e) => ({ ...e, appliances: true }));
           return of(null);
         }),
       ),
@@ -268,13 +445,12 @@ export class DashboardComponent implements OnInit {
         finalize(() => this.loading.set(false)),
       )
       .subscribe({
-        next: ({ summary, chart, recommendations, appliances }) => {
-          this.summary = summary;
-          this.chart = chart;
+        next: ({ summary, chart, recommendations }) => {
+          this.insightsSummary = summary;
+          this.insightsChart = chart;
           this.recommendations = recommendations;
-          this.appliances = appliances;
-          this.chartVm = chart ? this.buildChartView(chart) : null;
-          const allFailed = !summary && !chart && !recommendations && !appliances;
+          this.applyTarifa();
+          const allFailed = !summary && !chart && !recommendations;
           if (allFailed) {
             this.loadError.set('No se pudo cargar el dashboard. Revisa la API o la URL base.');
           }
@@ -285,6 +461,25 @@ export class DashboardComponent implements OnInit {
       });
   }
 
+  /**
+   * Top de electrodomésticos de la vivienda activa según la estimación de HAR-20
+   * (potencia × horario). No depende del contrato: basta con tener electrodomésticos.
+   */
+  private loadAppliances(): void {
+    const vivienda = this.viviendaCtx.selected();
+    this.appliances = null;
+    if (!vivienda) {
+      return;
+    }
+    this.electroApi
+      .estimacion(vivienda.id)
+      .pipe(takeUntilDestroyed(this.destroyRef))
+      .subscribe({
+        next: (est) => (this.appliances = toAppliancesTop(est, 5)),
+        error: () => this.sectionError.update((e) => ({ ...e, appliances: true })),
+      });
+  }
+
   private buildChartView(chart: DashboardConsumptionChartResponse): ChartViewModel {
     const hours = chart.hours?.length ? chart.hours : Array.from({ length: chart.actualKwh.length }, (_, i) => i);
     const actual = chart.actualKwh ?? [];
@@ -292,7 +487,7 @@ export class DashboardComponent implements OnInit {
     const predictionUnavailable = chart.predictionUnavailable === true || predicted === null;
 
     // Eje Y solo desde el insumo (series horarias en kWh, agregado de valor_kwh en backend)
-    const seriesValues = [...actual, ...(predicted ?? [])].filter((v) => Number.isFinite(v));
+    const seriesValues = [...actual, ...(predicted ?? [])].filter((v): v is number => Number.isFinite(v));
     const maxFromData = seriesValues.length ? Math.max(0, ...seriesValues) : 0;
     const maxKwh =
       maxFromData > 0 ? this.niceCeilKwh(maxFromData * 1.06) : this.chartEmptyAxisMaxKwh();
@@ -307,6 +502,7 @@ export class DashboardComponent implements OnInit {
     const baselineY = CHART_HEIGHT - CHART_PAD.bottom;
 
     const n = Math.max(actual.length, predicted?.length ?? 0, hours.length, 1);
+    const nowHour = this.isToday() ? Math.min(23, Math.max(0, chart.currentHourLocal)) : null;
     const realPoints: { x: number; y: number; isCurrent: boolean }[] = [];
     for (let idx = 0; idx < n; idx++) {
       const hodRaw = hours[idx];
@@ -315,7 +511,7 @@ export class DashboardComponent implements OnInit {
       realPoints.push({
         x: xForClockHour(hod),
         y: yForKwh(v),
-        isCurrent: hod === chart.currentHourLocal,
+        isCurrent: hod === nowHour,
       });
     }
 
@@ -324,7 +520,9 @@ export class DashboardComponent implements OnInit {
       for (let idx = 0; idx < n; idx++) {
         const hodRaw = hours[idx];
         const hod = typeof hodRaw === 'number' ? hodRaw : idx;
-        const v = predicted[Math.min(idx, predicted.length - 1)] ?? 0;
+        const v = predicted[Math.min(idx, predicted.length - 1)];
+        // Horas sin predicción del modelo: no se dibujan (antes se rellenaban con 0)
+        if (v == null) continue;
         predPoints.push({ x: xForClockHour(hod), y: yForKwh(v) });
       }
     }
@@ -350,12 +548,11 @@ export class DashboardComponent implements OnInit {
       yTicks.push({ value, y, label });
     }
 
-    const ch = Math.min(23, Math.max(0, chart.currentHourLocal));
-    const currentHourX = xForClockHour(ch);
+    const currentHourX = nowHour !== null ? xForClockHour(nowHour) : null;
     const hourLabels = Array.from({ length: 24 }, (_, hour) => ({
       hour,
       x: xForClockHour(hour),
-      isCurrent: hour === ch,
+      isCurrent: hour === nowHour,
     }));
 
     return {
@@ -369,7 +566,7 @@ export class DashboardComponent implements OnInit {
       actual,
       predicted,
       predictionUnavailable,
-      currentHour: chart.currentHourLocal,
+      currentHour: nowHour,
       currentHourX,
       hourLabels,
       tariffRects,
@@ -419,4 +616,22 @@ export class DashboardComponent implements OnInit {
     }
     return String(Math.round(value));
   }
+}
+
+/** Estimación de HAR-20 → formato del bloque «Electrodomésticos de mayor consumo». */
+export function toAppliancesTop(est: EstimacionViviendaResponse, limit: number): DashboardAppliancesTopResponse {
+  return {
+    date: '',
+    metric: 'SHARE_OF_MONTH',
+    items: est.electrodomesticos
+      .filter((e) => e.activo && e.kwhMes > 0)
+      .slice(0, limit)
+      .map((e) => ({
+        id: String(e.id),
+        name: e.nombre,
+        category: e.tipoCodigo,
+        sharePercent: e.porcentaje,
+        consumptionKwh: e.kwhMes,
+      })),
+  };
 }
